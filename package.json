@@ -1,6 +1,6 @@
 {
   "name": "karturt",
-  "version": "1.2.1",
+  "version": "2.0.0",
   "private": true,
   "engines": {
     "node": ">=22.12.0"
@@ -51,6 +51,7 @@
     "@neondatabase/serverless": "^1.1.0",
     "better-auth": "^1.7.7",
     "drizzle-orm": "^0.45.3",
+    "hls.js": "^1.7.5",
     "lucide-react": "^1.48.0",
     "next": "16.5.3",
     "pg": "8.23.1",

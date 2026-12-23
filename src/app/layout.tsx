@@ -27,33 +27,33 @@ const themeBootstrap = `(()=>{const h=new Date(Date.now()+252e5).getUTCHours();l
 const organizationData = {
   "@context": "https://schema.org",
   "@type": "Organization",
-  name: "KartuRT",
+  name: "Portal RT.05",
   url: appUrl,
   logo: new URL("/icon.svg", appUrl).toString(),
 };
 
 export const metadata: Metadata = {
   metadataBase: new URL(appUrl),
-  title: { default: "Administrasi iuran RT yang lebih jelas", template: "%s · KartuRT" },
-  description: "KartuRT membantu warga dan pengurus melihat administrasi iuran RT dengan alur yang mudah dipahami.",
-  applicationName: "KartuRT",
+  title: { default: "Portal RT.05 · Layanan warga dalam satu pintu", template: "%s · Portal RT.05" },
+  description: "Portal RT.05 menyatukan kartu iuran warga, pantauan CCTV, pengumuman, kontak penting, dan layanan lingkungan dalam satu aplikasi.",
+  applicationName: "Portal RT.05",
   robots: { index: true, follow: true },
   openGraph: {
     type: "website",
     locale: "id_ID",
-    siteName: "KartuRT",
-    title: "KartuRT — Administrasi warga, lebih jelas",
-    description: "Informasi iuran RT dan administrasi warga dalam satu tempat.",
-    images: [{ url: "/og-karturt.svg", width: 1200, height: 630, alt: "KartuRT — Administrasi warga, lebih jelas" }],
+    siteName: "Portal RT.05",
+    title: "Portal RT.05 · Layanan warga dalam satu pintu",
+    description: "Kartu iuran warga, portal CCTV, pengumuman, kontak penting, dan layanan RT.05 dalam satu aplikasi.",
+    images: [{ url: "/og-karturt.svg", width: 1200, height: 630, alt: "Portal RT.05 · Layanan warga dalam satu pintu" }],
   },
   twitter: {
     card: "summary_large_image",
-    title: "KartuRT — Administrasi warga, lebih jelas",
-    description: "Informasi iuran RT dan administrasi warga dalam satu tempat.",
+    title: "Portal RT.05 · Layanan warga dalam satu pintu",
+    description: "Kartu iuran warga, portal CCTV, pengumuman, kontak penting, dan layanan RT.05 dalam satu aplikasi.",
     images: ["/og-karturt.svg"],
   },
   icons: { icon: "/icon.svg", apple: [{ url: "/pwa/rt05-apple-touch-icon.png", sizes: "180x180", type: "image/png" }] },
-  appleWebApp: { capable: true, title: "KartuRT", statusBarStyle: "default" },
+  appleWebApp: { capable: true, title: "Portal RT.05", statusBarStyle: "default" },
   verification: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION
     ? { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION }
     : undefined,

@@ -8,7 +8,7 @@ import { InstallApp } from "@/components/install-app";
 
 describe("online-only installable PWA", () => {
   it("has a stable public launch URL without account information and standard standalone metadata", () => {
-    expect(manifest()).toMatchObject({ id: "/", start_url: "/", scope: "/", name: "KartuRT", short_name: "KartuRT",
+    expect(manifest()).toMatchObject({ id: "/", start_url: "/", scope: "/", name: "Portal RT.05", short_name: "RT.05",
       lang: "id-ID", display: "standalone", prefer_related_applications: false });
     expect(manifest().icons?.map((icon) => icon.sizes)).toContain("192x192");
     expect(manifest().icons?.map((icon) => icon.sizes)).toContain("512x512");

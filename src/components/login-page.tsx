@@ -10,15 +10,15 @@ import { OWNER_RECOVERY_ORIGIN } from "@/lib/auth/owner-recovery-origin";
 
 const details: Record<LoginKind, { title: string; eyebrow: string; description: string; icon: typeof CheckCircle2 }> = {
   resident: {
-    title: "Masuk ke kartu iuran",
-    eyebrow: "Untuk warga",
-    description: "Gunakan nomor rumah dan PIN yang diberikan pengurus RT.",
+    title: "Masuk akun warga",
+    eyebrow: "Warga RT.05",
+    description: "Masukkan nomor rumah dan PIN dari pengurus RT buat cek iuran, pantau CCTV, dan baca kabar warga.",
     icon: CheckCircle2,
   },
   official: {
-    title: "Ruang pengurus",
-    eyebrow: "Untuk bendahara dan Ketua RT",
-    description: "Masuk menggunakan username dan PIN enam digit khusus akun pengurus.",
+    title: "Masuk pengurus RT",
+    eyebrow: "Bendahara & Ketua RT",
+    description: "Pakai username dan PIN 6 digit pengurus untuk kelola iuran, laporan kas, dan isi portal.",
     icon: ShieldCheck,
   },
   system_admin: {
@@ -45,8 +45,9 @@ export function LoginPage({ kind, sessionCheckUnavailable = false }: { kind: Log
         <Brand compact />
         <div className="topbar-actions">
           <ThemeToggle />
-          <Link className="back-link" href="/">
-            <ArrowLeft size={17} aria-hidden="true" /> Beranda
+          <Link className="back-link" href="/" aria-label="Kembali ke beranda">
+            <ArrowLeft size={17} aria-hidden="true" />
+            <span className="back-link-label">Beranda</span>
           </Link>
         </div>
       </header>
@@ -72,13 +73,13 @@ export function LoginPage({ kind, sessionCheckUnavailable = false }: { kind: Log
           <div className="login-card">
             <div className="login-card-heading">
               <div>
-                <span className="step-label">AKUN KARTURT</span>
-                <h2>Silakan masuk</h2>
+                <span className="step-label">Masuk Portal RT.05</span>
+                <h2>Isi data akun</h2>
               </div>
               <span className="card-seal" aria-hidden="true"><LockKeyhole size={18} /></span>
             </div>
             <LoginForm kind={kind} />
-            {kind === "resident" && <p className="help-line">Lupa PIN? Hubungi pengurus RT untuk bantuan.</p>}
+            {kind === "resident" && <p className="help-line">Lupa PIN? Chat Ketua RT atau Bendahara biar dibantu reset.</p>}
             {kind === "official" && <OfficialPinRecoveryForm />}
             {kind === "system_admin" && (
               <>

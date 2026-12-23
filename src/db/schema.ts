@@ -821,6 +821,136 @@ export const auditEvents = pgTable("audit_events", {
   check("audit_events_reason_not_blank", sql`${table.reason} is null or length(trim(${table.reason})) > 0`),
 ]);
 
+export const portalSettings = pgTable("portal_settings", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  rtUnitId: uuid("rt_unit_id").notNull().references(() => rtUnits.id, { onDelete: "restrict" }),
+  portalTitle: varchar("portal_title", { length: 120 }).notNull().default("Portal RT.05"),
+  portalSubtitle: varchar("portal_subtitle", { length: 240 }).notNull().default("Satu pintu layanan iuran, CCTV, pengumuman, dan informasi warga RT.05."),
+  runningText: varchar("running_text", { length: 300 }),
+  runningTextEnabled: boolean("running_text_enabled").notNull().default(true),
+  cctvUrl: text("cctv_url"),
+  cctvLabel: varchar("cctv_label", { length: 120 }).notNull().default("Portal CCTV RT.05"),
+  cctvNote: varchar("cctv_note", { length: 500 }),
+  cctvEmbedEnabled: boolean("cctv_embed_enabled").notNull().default(true),
+  cctvCameras: jsonb("cctv_cameras").$type<Array<{ id: string; name: string; location: string; url: string | null; status: "online" | "maintenance" }>>().notNull().default(sql`'[]'::jsonb`),
+  updatedByAccountId: uuid("updated_by_account_id").references(() => appAccounts.id, { onDelete: "set null" }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("portal_settings_rt_uq").on(table.rtUnitId),
+  check("portal_settings_title_not_blank", sql`length(trim(${table.portalTitle})) > 0`),
+  check("portal_settings_subtitle_not_blank", sql`length(trim(${table.portalSubtitle})) > 0`),
+  check("portal_settings_cctv_label_not_blank", sql`length(trim(${table.cctvLabel})) > 0`),
+]);
+
+export const portalAnnouncements = pgTable("portal_announcements", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  rtUnitId: uuid("rt_unit_id").notNull().references(() => rtUnits.id, { onDelete: "restrict" }),
+  title: varchar("title", { length: 160 }).notNull(),
+  body: text("body").notNull(),
+  category: varchar("category", { length: 32 }).notNull().default("umum"),
+  isPinned: boolean("is_pinned").notNull().default(false),
+  isPublic: boolean("is_public").notNull().default(true),
+  eventDate: varchar("event_date", { length: 40 }),
+  createdByAccountId: uuid("created_by_account_id").references(() => appAccounts.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index("portal_announcements_rt_order_idx").on(table.rtUnitId, table.isPinned, table.createdAt),
+  check("portal_announcements_title_not_blank", sql`length(trim(${table.title})) > 0`),
+  check("portal_announcements_body_not_blank", sql`length(trim(${table.body})) > 0`),
+  check("portal_announcements_category_valid", sql`${table.category} in ('umum', 'ronda', 'kerja_bakti', 'darurat', 'keuangan')`),
+]);
+
+export const portalContacts = pgTable("portal_contacts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  rtUnitId: uuid("rt_unit_id").notNull().references(() => rtUnits.id, { onDelete: "restrict" }),
+  name: varchar("name", { length: 120 }).notNull(),
+  roleLabel: varchar("role_label", { length: 120 }).notNull(),
+  category: varchar("category", { length: 32 }).notNull().default("pengurus"),
+  phone: varchar("phone", { length: 40 }).notNull(),
+  whatsapp: varchar("whatsapp", { length: 40 }),
+  notes: varchar("notes", { length: 240 }),
+  isPublic: boolean("is_public").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index("portal_contacts_rt_order_idx").on(table.rtUnitId, table.sortOrder, table.name),
+  check("portal_contacts_name_not_blank", sql`length(trim(${table.name})) > 0`),
+  check("portal_contacts_role_not_blank", sql`length(trim(${table.roleLabel})) > 0`),
+  check("portal_contacts_phone_not_blank", sql`length(trim(${table.phone})) > 0`),
+  check("portal_contacts_category_valid", sql`${table.category} in ('pengurus', 'keamanan', 'darurat', 'layanan')`),
+]);
+
+export const portalLinks = pgTable("portal_links", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  rtUnitId: uuid("rt_unit_id").notNull().references(() => rtUnits.id, { onDelete: "restrict" }),
+  title: varchar("title", { length: 120 }).notNull(),
+  description: varchar("description", { length: 280 }).notNull(),
+  url: text("url").notNull(),
+  category: varchar("category", { length: 32 }).notNull().default("layanan"),
+  iconKey: varchar("icon_key", { length: 32 }).notNull().default("globe"),
+  openMode: varchar("open_mode", { length: 16 }).notNull().default("new_tab"),
+  isPublic: boolean("is_public").notNull().default(false),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index("portal_links_rt_order_idx").on(table.rtUnitId, table.sortOrder, table.title),
+  check("portal_links_title_not_blank", sql`length(trim(${table.title})) > 0`),
+  check("portal_links_description_not_blank", sql`length(trim(${table.description})) > 0`),
+  check("portal_links_url_not_blank", sql`length(trim(${table.url})) > 0`),
+  check("portal_links_category_valid", sql`${table.category} in ('layanan', 'laporan', 'keamanan', 'komunitas')`),
+  check("portal_links_open_mode_valid", sql`${table.openMode} in ('new_tab', 'embed')`),
+]);
+
+export const umkmShops = pgTable("umkm_shops", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  rtUnitId: uuid("rt_unit_id").notNull().references(() => rtUnits.id, { onDelete: "restrict" }),
+  householdId: uuid("household_id").notNull().references(() => households.id, { onDelete: "restrict" }),
+  ownerAccountId: uuid("owner_account_id").references(() => appAccounts.id, { onDelete: "set null" }),
+  slug: varchar("slug", { length: 100 }).notNull(),
+  name: varchar("name", { length: 100 }).notNull(),
+  category: varchar("category", { length: 32 }).notNull().default("makanan"),
+  description: varchar("description", { length: 500 }).notNull(),
+  whatsapp: varchar("whatsapp", { length: 40 }).notNull(),
+  openHours: varchar("open_hours", { length: 120 }),
+  houseLabel: varchar("house_label", { length: 40 }).notNull(),
+  isOpen: boolean("is_open").notNull().default(true),
+  isHiddenByChairman: boolean("is_hidden_by_chairman").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("umkm_shops_rt_household_uq").on(table.rtUnitId, table.householdId),
+  uniqueIndex("umkm_shops_rt_slug_uq").on(table.rtUnitId, table.slug),
+  index("umkm_shops_rt_visible_idx").on(table.rtUnitId, table.isHiddenByChairman, table.isOpen),
+  check("umkm_shops_name_not_blank", sql`length(trim(${table.name})) > 0`),
+  check("umkm_shops_slug_not_blank", sql`length(trim(${table.slug})) > 0`),
+  check("umkm_shops_desc_not_blank", sql`length(trim(${table.description})) > 0`),
+  check("umkm_shops_wa_not_blank", sql`length(trim(${table.whatsapp})) > 0`),
+  check("umkm_shops_house_label_not_blank", sql`length(trim(${table.houseLabel})) > 0`),
+  check("umkm_shops_category_valid", sql`${table.category} in ('makanan', 'sembako', 'jasa', 'kerajinan', 'lainnya')`),
+]);
+
+export const umkmProducts = pgTable("umkm_products", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  shopId: uuid("shop_id").notNull().references(() => umkmShops.id, { onDelete: "cascade" }),
+  rtUnitId: uuid("rt_unit_id").notNull().references(() => rtUnits.id, { onDelete: "restrict" }),
+  name: varchar("name", { length: 120 }).notNull(),
+  description: varchar("description", { length: 400 }),
+  price: integer("price").notNull(),
+  unitLabel: varchar("unit_label", { length: 40 }),
+  imageDataUrl: text("image_data_url"),
+  isAvailable: boolean("is_available").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index("umkm_products_shop_order_idx").on(table.shopId, table.sortOrder, table.createdAt),
+  check("umkm_products_name_not_blank", sql`length(trim(${table.name})) > 0`),
+  check("umkm_products_price_non_negative", sql`${table.price} >= 0`),
+]);
+
 export const schema = {
   user: authUser,
   session: authSession,
@@ -852,6 +982,12 @@ export const schema = {
   auditEvents,
   waiverActions,
   waiverItems,
+  portalSettings,
+  portalAnnouncements,
+  portalContacts,
+  portalLinks,
+  umkmShops,
+  umkmProducts,
 };
 
 export const relationalSchema = {

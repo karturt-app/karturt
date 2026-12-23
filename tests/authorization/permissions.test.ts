@@ -108,6 +108,20 @@ describe("role authorization", () => {
     )).toBe(false);
   });
 
+  it("limits portal management to a Chairman scoped to the same RT", () => {
+    expect(canPerform(principal("rt_chairman"), "portal:manage", { rtUnitId: "rt-one" })).toBe(true);
+    expect(canPerform(principal("rt_chairman"), "portal:manage", { rtUnitId: "rt-two" })).toBe(false);
+    expect(canPerform(principal("rt_chairman", { rtUnitId: null }), "portal:manage", { rtUnitId: "rt-one" })).toBe(false);
+    expect(canPerform(principal("rt_chairman"), "portal:manage")).toBe(false);
+    expect(canPerform(principal("treasurer"), "portal:manage", { rtUnitId: "rt-one" })).toBe(false);
+    expect(canPerform(principal("resident"), "portal:manage", { rtUnitId: "rt-one" })).toBe(false);
+    expect(canPerform(
+      principal("system_admin", { rtUnitId: null, householdId: null, personId: null }),
+      "portal:manage",
+      { rtUnitId: "rt-one" },
+    )).toBe(false);
+  });
+
   it("limits System Admin to system recovery and auditing", () => {
     const administrator = principal("system_admin", { rtUnitId: null, householdId: null, personId: null });
     expect(canPerform(administrator, "system:recover")).toBe(true);

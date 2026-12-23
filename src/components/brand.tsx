@@ -10,13 +10,13 @@ export function Brand({ compact = false }: { compact?: boolean }) {
         tabIndex={-1}
         aria-hidden="true"
       >
-        <span className="brand-mark">K</span>
+        <span className="brand-mark">05</span>
       </Link>
       <div className="brand-stack">
-        <Link className={`brand${compact ? " brand--compact" : ""}`} href="/" aria-label="KartuRT, beranda">
+        <Link className={`brand${compact ? " brand--compact" : ""}`} href="/" aria-label="Portal RT.05, beranda">
           <span className="brand-copy">
-            <span className="brand-name">KartuRT</span>
-            {!compact && <span className="brand-caption">Administrasi warga, lebih jelas.</span>}
+            <span className="brand-name">Portal RT.05</span>
+            {!compact && <span className="brand-caption">Warga RT.05 · Perumnas 2</span>}
           </span>
         </Link>
         <VersionBadge />
