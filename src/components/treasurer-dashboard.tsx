@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, Banknote, Clock3, Home, ReceiptText, ChartPie } from "lucide-react";
 import type { TreasurerPaymentRequest } from "@/lib/billing/treasurer-payment-requests";
+import type { OfficialDashboardSummary } from "@/lib/reports/official-dashboard-summary";
 
 const rupiah = (amount: number) => new Intl.NumberFormat("id-ID", {
   style: "currency",
@@ -24,7 +25,15 @@ function periodName(period: string) {
   return `${monthNames[month - 1]} ${year}`;
 }
 
-export function TreasurerDashboard({ requests }: { requests: TreasurerPaymentRequest[] }) {
+export function TreasurerDashboard({
+  requests,
+  summary = null,
+}: {
+  requests: TreasurerPaymentRequest[];
+  summary?: OfficialDashboardSummary | null;
+}) {
+  const pendingTotal = requests.reduce((sum, item) => sum + item.totalAmount, 0);
+
   return (
     <section className="treasurer-area" aria-labelledby="treasurer-title">
       <div className="treasurer-heading">
@@ -32,6 +41,36 @@ export function TreasurerDashboard({ requests }: { requests: TreasurerPaymentReq
         <h1 id="treasurer-title">Antrean pembayaran</h1>
         <p>Periksa permintaan warga dan konfirmasi setelah transfer diterima.</p>
       </div>
+
+      {summary && (
+        <section className="official-summary-grid" aria-label="Ringkasan kas RT">
+          <article className="official-summary-card">
+            <span className="official-summary-label">Diterima · {summary.currentMonthLabel}</span>
+            <strong className="official-summary-value">{rupiah(summary.currentMonthReceived)}</strong>
+            <span className="official-summary-sub">
+              Realisasi {summary.currentMonthRealizationPct}% dari target bulan ini
+            </span>
+          </article>
+
+          <Link className="official-summary-card official-summary-card--link" href="/app/laporan">
+            <span className="official-summary-label">Tunggakan lewat jatuh tempo</span>
+            <strong className={`official-summary-value${summary.overdueTotalAmount > 0 ? " is-alert" : ""}`}>
+              {rupiah(summary.overdueTotalAmount)}
+            </strong>
+            <span className="official-summary-sub">
+              {summary.overdueHouseholdCount} rumah · {summary.overduePeriodCount} periode
+            </span>
+          </Link>
+
+          <article className="official-summary-card">
+            <span className="official-summary-label">Menunggu konfirmasi</span>
+            <strong className="official-summary-value">{requests.length} pengajuan</strong>
+            <span className="official-summary-sub">
+              {requests.length > 0 ? `Total ${rupiah(pendingTotal)}` : "Antrean bersih"}
+            </span>
+          </article>
+        </section>
+      )}
 
       <div className="treasurer-queue-heading">
         <h2>Menunggu konfirmasi</h2>
