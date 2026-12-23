@@ -13,11 +13,23 @@ export interface ReleaseNoteEntry {
   items: readonly ReleaseChangeItem[];
 }
 
-export const APP_VERSION = "1.2.0";
+export const APP_VERSION = "1.2.1";
 export const APP_RELEASE_DATE = "2026-12-23";
 export const APP_RELEASE_DATE_LABEL = "23 Desember 2026";
 
 export const RELEASE_NOTES: readonly ReleaseNoteEntry[] = [
+  {
+    version: "1.2.1",
+    date: "2026-12-23",
+    dateLabel: "23 Desember 2026",
+    title: "Perapian Bar Atas (Header) Mobile Satu Baris",
+    items: [
+      {
+        tag: "Perbaikan",
+        text: "Merapikan tata letak tombol versi di layar HP agar diletakkan tepat di bawah nama KartuRT sehingga bar atas tetap satu baris ramping tanpa turun ke baris kedua.",
+      },
+    ],
+  },
   {
     version: "1.2.0",
     date: "2026-12-23",
