@@ -185,6 +185,28 @@ function normalizeContext(action: string, context: AuditContext | undefined): Au
     return { period, monthlyAmount };
   }
 
+  if (action === "billing_year.opened") {
+    assertContextKeys(keys, "baseMonthlyAmount,carriedTariffCount,generatedDueCount,generatedHouseholdCount,year");
+    const year = value.year;
+    const baseMonthlyAmount = value.baseMonthlyAmount;
+    if (typeof year !== "number" || !Number.isSafeInteger(year) || year < 2000 || year > 2200) {
+      throw new Error("Billing year audit year must be valid.");
+    }
+    if (typeof baseMonthlyAmount !== "number" || !Number.isSafeInteger(baseMonthlyAmount) || baseMonthlyAmount <= 0) {
+      throw new Error("Billing year audit base amount must be a positive safe integer.");
+    }
+    assertAuditCount(value.carriedTariffCount);
+    assertAuditCount(value.generatedDueCount);
+    assertAuditCount(value.generatedHouseholdCount);
+    return {
+      year,
+      baseMonthlyAmount,
+      carriedTariffCount: value.carriedTariffCount as number,
+      generatedHouseholdCount: value.generatedHouseholdCount as number,
+      generatedDueCount: value.generatedDueCount as number,
+    };
+  }
+
   if (action === "billing.sheet2_opening_balance_imported") {
     assertContextKeys(keys, "asOfDate,householdCount,monthlyDueCount,officialAccountCount,openingBalanceCount,residentAccountCount,sourceSheet,systemAdminAccountCount,tariffGroupOneCount,tariffGroupTwoCount,year");
     assertAuditDate(value.asOfDate);
@@ -468,6 +490,9 @@ export async function appendAuditEvent<TTransaction extends TransactionExecutor>
   }
   if (action === "fee_rate.created" && (entityType !== "fee_rate" || reason !== null)) {
     throw new Error("Tariff creation audit requires a fee rate entity and no reason.");
+  }
+  if (action === "billing_year.opened" && (entityType !== "billing_year" || reason !== null)) {
+    throw new Error("Billing year opening audit requires a billing year entity and no reason.");
   }
   if (action === "billing.sheet2_opening_balance_imported" && (entityType !== "sheet2_import_batch" || reason !== null)) {
     throw new Error("Sheet2 opening-balance audit requires an import batch entity and no reason.");

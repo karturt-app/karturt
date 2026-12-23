@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Clock3, Coins } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarPlus, CheckCircle2, Clock3, Coins } from "lucide-react";
 
 type BillingYear = { id: string; year: number; status: string };
 type FeeRate = {
@@ -16,6 +16,27 @@ type FeeRate = {
 type FeeRateResponse = { years: BillingYear[]; rates: FeeRate[] };
 type FeeRateResult = { idempotentReplay?: boolean };
 type Attempt = { scope: string; key: string };
+type BillingYearPreview = {
+  currentOpenYear: { id: string; year: number } | null;
+  suggestedYear: number;
+  existingDraftYear: { id: string; year: number } | null;
+  activeHouseholdCount: number;
+  suggestedBaseMonthlyAmount: number;
+  tariffBreakdown: Array<{ monthlyAmount: number; householdCount: number }>;
+  hasPriorYear: boolean;
+};
+type OpenYearResponse = {
+  id: string;
+  year: number;
+  status: "open";
+  closedPriorYear: number | null;
+  baseMonthlyAmount: number;
+  generatedHouseholdCount: number;
+  generatedDueCount: number;
+  carriedTariffCount: number;
+  idempotentReplay?: boolean;
+  message?: string;
+};
 
 const monthNames = [
   "Januari", "Februari", "Maret", "April", "Mei", "Juni",
@@ -95,6 +116,17 @@ async function requestJson<T>(input: RequestInfo | URL, action: "load" | "submit
 
 export function ChairmanFeeRatesFlow() {
   const [data, setData] = useState<FeeRateResponse>({ years: [], rates: [] });
+  const [yearPreview, setYearPreview] = useState<BillingYearPreview | null>(null);
+  const [openYearText, setOpenYearText] = useState("");
+  const [openBaseAmountText, setOpenBaseAmountText] = useState("");
+  const [preserveHouseholdTariffs, setPreserveHouseholdTariffs] = useState(true);
+  const [confirmingOpenYear, setConfirmingOpenYear] = useState(false);
+  const [openingYear, setOpeningYear] = useState(false);
+  const [openYearFeedback, setOpenYearFeedback] = useState("");
+  const [openYearFeedbackKind, setOpenYearFeedbackKind] = useState<"success" | "error">("success");
+  const openYearInFlight = useRef(false);
+  const openYearAttempt = useRef<Attempt | null>(null);
+
   const [selectedYearId, setSelectedYearId] = useState("");
   const [effectiveMonth, setEffectiveMonth] = useState("");
   const [amountText, setAmountText] = useState("");
@@ -113,13 +145,23 @@ export function ChairmanFeeRatesFlow() {
       setLoading(true);
       setLoadError("");
       try {
-        const result = await requestJson<FeeRateResponse>("/api/chairman/fee-rates", "load", {
-          signal: controller.signal,
-        });
+        const [result, preview] = await Promise.all([
+          requestJson<FeeRateResponse>("/api/chairman/fee-rates", "load", {
+            signal: controller.signal,
+          }),
+          requestJson<BillingYearPreview>("/api/chairman/billing-years", "load", {
+            signal: controller.signal,
+          }).catch(() => null),
+        ]);
         if (controller.signal.aborted) return;
         const years = Array.isArray(result.years) ? result.years : [];
         const rates = Array.isArray(result.rates) ? result.rates : [];
         setData({ years, rates });
+        if (preview) {
+          setYearPreview(preview);
+          setOpenYearText(String(preview.suggestedYear));
+          setOpenBaseAmountText(String(preview.suggestedBaseMonthlyAmount));
+        }
         setSelectedYearId((current) => {
           if (current && years.some((year) => year.id === current)) return current;
           const today = jakartaYearMonth();
@@ -139,6 +181,68 @@ export function ChairmanFeeRatesFlow() {
     void load();
     return () => controller.abort();
   }, [reloadToken]);
+
+  const parsedOpenYear = openYearText.trim() ? Number(openYearText) : NaN;
+  const parsedOpenBaseAmount = openBaseAmountText.trim() ? Number(openBaseAmountText) : NaN;
+  const canOpenYear = Boolean(
+    Number.isInteger(parsedOpenYear) &&
+    parsedOpenYear >= 2000 &&
+    parsedOpenYear <= 2200 &&
+    Number.isSafeInteger(parsedOpenBaseAmount) &&
+    parsedOpenBaseAmount > 0 &&
+    parsedOpenBaseAmount <= 2_147_483_647 &&
+    (!yearPreview?.currentOpenYear || parsedOpenYear > yearPreview.currentOpenYear.year),
+  );
+
+  async function confirmOpenBillingYear() {
+    if (!canOpenYear || openYearInFlight.current) return;
+    const body = {
+      year: parsedOpenYear,
+      baseMonthlyAmount: parsedOpenBaseAmount,
+      preserveHouseholdTariffs,
+    };
+    const scope = JSON.stringify(body);
+    const key = openYearAttempt.current?.scope === scope
+      ? openYearAttempt.current.key
+      : createIdempotencyKey();
+    openYearAttempt.current = { scope, key };
+    openYearInFlight.current = true;
+    setOpeningYear(true);
+    setOpenYearFeedback("");
+    try {
+      const response = await fetch("/api/chairman/billing-years", {
+        method: "POST",
+        cache: "no-store",
+        credentials: "same-origin",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": key,
+        },
+        body: JSON.stringify(body),
+      });
+      const payload = (await response.json().catch(() => null)) as (OpenYearResponse & { message?: string }) | null;
+      if (!response.ok || !payload?.id) {
+        throw new Error(payload?.message ?? "Tahun tagihan belum dapat dibuka. Silakan coba lagi.");
+      }
+      openYearAttempt.current = null;
+      setConfirmingOpenYear(false);
+      setOpenYearFeedbackKind("success");
+      setOpenYearFeedback(
+        payload.message ??
+        `Tahun tagihan ${payload.year} berhasil dibuka untuk ${payload.generatedHouseholdCount} rumah.`,
+      );
+      setSelectedYearId(payload.id);
+      setReloadToken((current) => current + 1);
+    } catch (error) {
+      setOpenYearFeedbackKind("error");
+      setOpenYearFeedback(
+        error instanceof Error ? error.message : "Tahun tagihan belum dapat dibuka. Silakan coba lagi.",
+      );
+    } finally {
+      openYearInFlight.current = false;
+      setOpeningYear(false);
+    }
+  }
 
   const selectedYear = data.years.find((year) => year.id === selectedYearId) ?? null;
   const yearRates = selectedYear
@@ -213,9 +317,154 @@ export function ChairmanFeeRatesFlow() {
       </Link>
       <div className="chairman-rate-heading">
         <p className="eyebrow">PENGELOLAAN KEWAJIBAN</p>
-        <h1 id="chairman-rate-title">Tarif iuran</h1>
-        <p>Tambahkan tarif untuk periode mendatang dan tinjau jadwal yang sudah tercatat.</p>
+        <h1 id="chairman-rate-title">Tarif &amp; tahun tagihan</h1>
+        <p>Buka tahun tagihan baru untuk seluruh rumah aktif, jadwalkan perubahan tarif mendatang, dan tinjau riwayat tarif.</p>
       </div>
+
+      {yearPreview && (
+        <section className="chairman-rate-panel" aria-labelledby="chairman-open-year-title">
+          <div className="chairman-rate-panel-heading">
+            <span className="chairman-rate-icon"><CalendarPlus size={22} aria-hidden="true" /></span>
+            <div>
+              <h2 id="chairman-open-year-title">Buka tahun tagihan baru ({yearPreview.suggestedYear})</h2>
+              <p>
+                {yearPreview.currentOpenYear
+                  ? `Tahun aktif saat ini: ${yearPreview.currentOpenYear.year}. Membuka tahun ${yearPreview.suggestedYear} otomatis menutup ${yearPreview.currentOpenYear.year} dan membuat tagihan Januari–Desember ${yearPreview.suggestedYear} untuk ${yearPreview.activeHouseholdCount} rumah aktif. Tunggakan ${yearPreview.currentOpenYear.year} tetap bisa dibayar.`
+                  : `Buat tahun tagihan ${yearPreview.suggestedYear} dan hasilkan tagihan Januari–Desember untuk ${yearPreview.activeHouseholdCount} rumah aktif.`}
+              </p>
+            </div>
+          </div>
+
+          {yearPreview.tariffBreakdown.length > 0 && (
+            <div className="chairman-rate-preview">
+              <span>Ringkasan tarif aktif dari tahun sebelumnya ({yearPreview.activeHouseholdCount} rumah)</span>
+              <div className="chairman-year-breakdown">
+                {yearPreview.tariffBreakdown.map((item) => (
+                  <span key={item.monthlyAmount} className="chairman-year-chip">
+                    {item.householdCount} rumah · {rupiah(item.monthlyAmount)}/bln
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="chairman-rate-form">
+            <label htmlFor="chairman-open-year-number">Tahun yang akan dibuka</label>
+            <div className="chairman-rate-input-wrap">
+              <input
+                id="chairman-open-year-number"
+                type="number"
+                min="2000"
+                max="2200"
+                step="1"
+                inputMode="numeric"
+                value={openYearText}
+                onChange={(event) => {
+                  setOpenYearText(event.target.value);
+                  setConfirmingOpenYear(false);
+                  setOpenYearFeedback("");
+                }}
+                disabled={openingYear}
+              />
+            </div>
+
+            <label htmlFor="chairman-open-year-base-amount">Tarif dasar Januari {openYearText || yearPreview.suggestedYear}</label>
+            <div className="chairman-rate-input-wrap">
+              <span aria-hidden="true">Rp</span>
+              <input
+                id="chairman-open-year-base-amount"
+                type="number"
+                min="1"
+                max="2147483647"
+                step="1"
+                inputMode="numeric"
+                value={openBaseAmountText}
+                onChange={(event) => {
+                  setOpenBaseAmountText(event.target.value);
+                  setConfirmingOpenYear(false);
+                  setOpenYearFeedback("");
+                }}
+                placeholder="Contoh: 40000"
+                disabled={openingYear}
+              />
+            </div>
+
+            {yearPreview.hasPriorYear && (
+              <label className="chairman-year-checkbox">
+                <input
+                  type="checkbox"
+                  checked={preserveHouseholdTariffs}
+                  onChange={(event) => {
+                    setPreserveHouseholdTariffs(event.target.checked);
+                    setConfirmingOpenYear(false);
+                    setOpenYearFeedback("");
+                  }}
+                  disabled={openingYear}
+                />
+                <span>Pertahankan tarif khusus masing-masing rumah dari tahun sebelumnya (disarankan)</span>
+              </label>
+            )}
+
+            {openYearFeedback && (
+              <p
+                className={
+                  openYearFeedbackKind === "success"
+                    ? "chairman-rate-feedback chairman-rate-feedback--success"
+                    : "chairman-rate-feedback"
+                }
+                role={openYearFeedbackKind === "success" ? "status" : "alert"}
+              >
+                {openYearFeedback}
+              </p>
+            )}
+
+            {!confirmingOpenYear ? (
+              <button
+                className="chairman-rate-primary"
+                type="button"
+                disabled={!canOpenYear || openingYear}
+                onClick={() => {
+                  setOpenYearFeedback("");
+                  setConfirmingOpenYear(true);
+                }}
+              >
+                Tinjau pembukaan tahun {openYearText || yearPreview.suggestedYear}
+                <ArrowRight size={18} aria-hidden="true" />
+              </button>
+            ) : (
+              <div className="chairman-rate-preview" role="region" aria-live="polite">
+                <span>Konfirmasi pembukaan tahun tagihan</span>
+                <strong>Tahun {parsedOpenYear} · Tarif dasar {rupiah(parsedOpenBaseAmount)}/bln</strong>
+                <span>
+                  {yearPreview.activeHouseholdCount} rumah aktif akan langsung memiliki tagihan Jan–Des {parsedOpenYear}.
+                  {preserveHouseholdTariffs
+                    ? " Rumah dengan tarif berbeda pada tahun sebelumnya tetap memakai tarif masing-masing."
+                    : " Seluruh rumah akan memakai tarif dasar baru di atas."}
+                </span>
+                <div className="chairman-year-confirm-actions">
+                  <button
+                    className="chairman-rate-primary"
+                    type="button"
+                    disabled={openingYear}
+                    onClick={() => void confirmOpenBillingYear()}
+                  >
+                    <CheckCircle2 size={18} aria-hidden="true" />
+                    {openingYear ? "Membuka tahun tagihan…" : `Konfirmasi & buka tahun ${parsedOpenYear}`}
+                  </button>
+                  <button
+                    className="chairman-rate-secondary"
+                    type="button"
+                    disabled={openingYear}
+                    onClick={() => setConfirmingOpenYear(false)}
+                  >
+                    Batal
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
 
       <section className="chairman-rate-panel" aria-labelledby="chairman-rate-create-title">
         <div className="chairman-rate-panel-heading">

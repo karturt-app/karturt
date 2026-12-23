@@ -95,9 +95,16 @@ describe("database pool security configuration", () => {
     );
 
     expect(config.host).toBe(host);
-    expect(config.max).toBe(1);
+    expect(config.max).toBe(3);
     expect(config.ssl).toEqual(expect.objectContaining({ rejectUnauthorized: true, servername: host, ca: expect.any(Array) }));
     expect(config.ssl).toHaveProperty("checkServerIdentity");
+
+    const migrationConfig = createDatabasePoolConfig(
+      `postgresql://${productionDatabaseTarget.migrationRole}:test-only@${host}/karturt_production?sslmode=verify-full&sslrootcert=system`,
+      "production",
+      "migration",
+    );
+    expect(migrationConfig.max).toBe(1);
   });
 
   it("rejects Production connections outside the target, role, or verify-full TLS contract", () => {

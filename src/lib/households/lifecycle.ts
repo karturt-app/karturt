@@ -26,7 +26,7 @@ import type { HouseholdConflictCode } from "@/lib/households/conflicts";
 import { canPerform, type Principal } from "@/lib/auth/permissions";
 import { getDueFinancialBalances } from "@/lib/billing/due-balance";
 import { buildAnnualDues } from "@/lib/billing/generator";
-import { isNewHouseholdMonthlyFeeOption } from "@/lib/households/fee-options";
+import { isValidNewHouseholdMonthlyFee } from "@/lib/households/fee-options";
 import { jakartaBusinessDate, officialAssignmentActiveOn } from "@/lib/officials/lifecycle";
 
 type LifecycleTransaction = Parameters<Parameters<AppDatabase["transaction"]>[0]>[0];
@@ -302,8 +302,8 @@ function normalizeCreateInput(input: CreateHouseholdResidentInput): NormalizedCr
     houseNumber = normalizeHouseNumber(input.newHouse.number);
     const label = normalizeNullableText(input.newHouse.label, "Label rumah", 120);
     houseLabel = label ?? null;
-    if (!isNewHouseholdMonthlyFeeOption(input.newHouseMonthlyAmount)) {
-      throw new InvalidHouseholdLifecycleInputError("Pilih tarif rumah baru dari pilihan yang tersedia.");
+    if (!isValidNewHouseholdMonthlyFee(input.newHouseMonthlyAmount)) {
+      throw new InvalidHouseholdLifecycleInputError("Masukkan tarif bulanan rumah baru berupa bilangan rupiah bulat yang valid.");
     }
     newHouseMonthlyAmount = input.newHouseMonthlyAmount;
   }

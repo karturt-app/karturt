@@ -827,6 +827,11 @@ button { color: inherit; }
 .chairman-rate-list strong { overflow-wrap: anywhere; }
 .chairman-rate-list time { color: var(--muted); font-size: 12px; line-height: 1.4; }
 .chairman-rate-list b { min-width: 0; font-size: 17px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.chairman-year-breakdown { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.chairman-year-chip { padding: 5px 10px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--ink) !important; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.chairman-year-checkbox { display: flex; align-items: flex-start; gap: 10px; margin-top: 4px; font-size: 14px; font-weight: 600; line-height: 1.45; cursor: pointer; }
+.chairman-year-checkbox input { width: 18px; height: 18px; margin-top: 2px; flex: 0 0 18px; accent-color: var(--teal); }
+.chairman-year-confirm-actions { display: grid; gap: 8px; margin-top: 8px; }
 .chairman-rate-alert, .chairman-adjustment-error, .chairman-adjustment-feedback { margin: 0; padding: 12px 13px; border: 1px solid #dfaaa3; border-left: 4px solid #b95448; border-radius: 10px; color: #883c35; background: #fff0ed; line-height: 1.5; overflow-wrap: anywhere; }
 .chairman-rate-alert { display: grid; gap: 10px; }
 .chairman-rate-alert p { margin: 0; }

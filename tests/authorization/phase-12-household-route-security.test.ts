@@ -124,7 +124,8 @@ describe("F12 Chairman household API strict security boundary", () => {
 
   it.each([
     ["missing new-house tariff", undefined],
-    ["unsupported new-house tariff", 40_001],
+    ["non-positive new-house tariff", 0],
+    ["negative new-house tariff", -10_000],
     ["tariff attached to an existing house", 40_000],
   ])("rejects %s at the route boundary", async (_description, amount) => {
     const body = amount === 40_000

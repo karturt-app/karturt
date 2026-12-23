@@ -2,7 +2,10 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { NEW_HOUSEHOLD_MONTHLY_FEE_OPTIONS, isNewHouseholdMonthlyFeeOption } from "@/lib/households/fee-options";
+import {
+  NEW_HOUSEHOLD_MONTHLY_FEE_OPTIONS,
+  isValidNewHouseholdMonthlyFee,
+} from "@/lib/households/fee-options";
 import {
   ArrowLeft,
   ArrowRight,
@@ -161,6 +164,8 @@ export function ChairmanHouseholdManagement() {
   const [createNumber, setCreateNumber] = useState("");
   const [createLabel, setCreateLabel] = useState("");
   const [createNewHouseMonthlyAmount, setCreateNewHouseMonthlyAmount] = useState<number | "">("");
+  const [createNewHouseFeeMode, setCreateNewHouseFeeMode] = useState<"preset" | "custom">("preset");
+  const [createCustomMonthlyAmountText, setCreateCustomMonthlyAmountText] = useState("");
   const [createStartsOn, setCreateStartsOn] = useState("");
   const [createName, setCreateName] = useState("");
   const [createPhone, setCreatePhone] = useState("");
@@ -213,6 +218,8 @@ export function ChairmanHouseholdManagement() {
     setCreateNumber("");
     setCreateLabel("");
     setCreateNewHouseMonthlyAmount("");
+    setCreateNewHouseFeeMode("preset");
+    setCreateCustomMonthlyAmountText("");
     setCreateStartsOn("");
     setEditName("");
     setEditPhone("");
@@ -286,13 +293,17 @@ export function ChairmanHouseholdManagement() {
       initialPin: createPin,
     };
     if (createHouseId === "new") {
-      if (!isNewHouseholdMonthlyFeeOption(createNewHouseMonthlyAmount)) {
+      const resolvedMonthlyAmount =
+        createNewHouseFeeMode === "custom"
+          ? Number(createCustomMonthlyAmountText.trim())
+          : createNewHouseMonthlyAmount;
+      if (!isValidNewHouseholdMonthlyFee(resolvedMonthlyAmount)) {
         setFeedbackKind("error");
-        setFeedback("Pilih tarif bulanan rumah baru terlebih dahulu.");
+        setFeedback("Pilih atau masukkan nominal tarif bulanan rumah baru yang valid.");
         return;
       }
       body.newHouse = { number: createNumber.trim(), label: createLabel.trim() };
-      body.newHouseMonthlyAmount = createNewHouseMonthlyAmount;
+      body.newHouseMonthlyAmount = resolvedMonthlyAmount;
     } else {
       body.houseId = createHouseId;
     }
@@ -495,14 +506,49 @@ export function ChairmanHouseholdManagement() {
                       type="radio"
                       name="household-new-monthly-amount"
                       value={amount}
-                      checked={createNewHouseMonthlyAmount === amount}
-                      onChange={() => setCreateNewHouseMonthlyAmount(amount)}
-                      required
+                      checked={createNewHouseFeeMode === "preset" && createNewHouseMonthlyAmount === amount}
+                      onChange={() => {
+                        setCreateNewHouseFeeMode("preset");
+                        setCreateNewHouseMonthlyAmount(amount);
+                      }}
+                      required={createNewHouseFeeMode === "preset"}
                       disabled={submitting}
                     />
                     <span>{rupiah(amount)} / bulan</span>
                   </label>
                 ))}
+                <label className="chairman-household-fee-option">
+                  <input
+                    type="radio"
+                    name="household-new-monthly-amount"
+                    value="custom"
+                    checked={createNewHouseFeeMode === "custom"}
+                    onChange={() => {
+                      setCreateNewHouseFeeMode("custom");
+                      setCreateNewHouseMonthlyAmount("");
+                    }}
+                    disabled={submitting}
+                  />
+                  <span>Nominal lain (ketik sendiri)</span>
+                </label>
+                {createNewHouseFeeMode === "custom" && (
+                  <div className="chairman-rate-input-wrap">
+                    <span aria-hidden="true">Rp</span>
+                    <input
+                      id="household-new-custom-amount"
+                      type="number"
+                      min="1"
+                      max="2147483647"
+                      step="1"
+                      inputMode="numeric"
+                      value={createCustomMonthlyAmountText}
+                      onChange={(event) => setCreateCustomMonthlyAmountText(event.target.value)}
+                      placeholder="Contoh: 35000"
+                      required
+                      disabled={submitting}
+                    />
+                  </div>
+                )}
               </fieldset>
             </>}
             <label htmlFor="household-starts-on">Mulai tinggal</label>

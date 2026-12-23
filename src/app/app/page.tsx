@@ -105,7 +105,7 @@ export default async function AccountHomePage() {
           <details className="role-settings">
             <summary>Pengaturan iuran</summary>
             <nav aria-label="Pengaturan iuran RT">
-              <Link href="/app/tarif">Tarif iuran</Link>
+              <Link href="/app/tarif">Tarif &amp; tahun tagihan</Link>
               <Link href="/app/penyesuaian">Penyesuaian kewajiban</Link>
               <Link href="/app/pemutihan">Pemutihan iuran</Link>
             </nav>

@@ -35,34 +35,42 @@ const visibleText = (markup: string) =>
   markup.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]*>/g, "");
 
 describe("resident card semantics", () => {
-  it("shows the exact designated Bank Jatim account only in the transfer instructions", () => {
-    const markup = renderToStaticMarkup(createElement(ResidentBankTransferInstructions));
+  it("shows the configured bank account only in the transfer instructions and falls back safely when unset", () => {
+    const sampleBank = {
+      bankName: "BANK CONTOH",
+      accountNumber: "1234567890",
+      accountHolder: "BENDAHARA RT",
+    };
+    const markup = renderToStaticMarkup(createElement(ResidentBankTransferInstructions, { bankConfig: sampleBank }));
     const text = visibleText(markup);
 
     expect(text).toContain("Silahkan transfer ke rekening berikut sesuai dengan nominal tertampil :");
-    expect(text).toContain("BANK JATIM");
-    expect(text).toContain("No. Rek : 0122754561");
-    expect(text).toContain("a.n : SRI WINARSIH");
+    expect(text).toContain("BANK CONTOH");
+    expect(text).toContain("No. Rek : 1234567890");
+    expect(text).toContain("a.n : BENDAHARA RT");
     expect(text).toContain("Silahkan tekan Konfirmasi dan ajukan jika sudah.");
-    expect(text.indexOf("Silahkan transfer")).toBeLessThan(text.indexOf("BANK JATIM"));
-    expect(text.indexOf("BANK JATIM")).toBeLessThan(text.indexOf("0122754561"));
-    expect(text.indexOf("0122754561")).toBeLessThan(text.indexOf("Konfirmasi dan ajukan"));
+    expect(text.indexOf("Silahkan transfer")).toBeLessThan(text.indexOf("BANK CONTOH"));
+    expect(text.indexOf("BANK CONTOH")).toBeLessThan(text.indexOf("1234567890"));
+    expect(text.indexOf("1234567890")).toBeLessThan(text.indexOf("Konfirmasi dan ajukan"));
     expect(markup).toMatch(/<button[^>]*type="button"[^>]*>Salin<\/button>/);
-    expect(markup).toContain('aria-label="Salin nomor rekening BANK JATIM"');
+    expect(markup).toContain('aria-label="Salin nomor rekening BANK CONTOH"');
     expect(markup).toContain('aria-live="polite"');
     expect(markup).not.toContain("<form");
+
+    const emptyMarkup = renderToStaticMarkup(createElement(ResidentBankTransferInstructions, { bankConfig: null }));
+    expect(visibleText(emptyMarkup)).toContain("Informasi rekening transfer RT belum diatur");
   });
 
   it("copies only the exact account number without spaces or extra details", async () => {
     let copied = "";
-    await copyResidentBankAccountNumber(async (value) => { copied = value; });
-    expect(copied).toBe("0122754561");
+    await copyResidentBankAccountNumber(async (value) => { copied = value; }, "1234567890");
+    expect(copied).toBe("1234567890");
   });
 
   it("keeps clipboard failures observable for safe UI feedback", async () => {
     await expect(copyResidentBankAccountNumber(async () => {
       throw new Error("Clipboard unavailable");
-    })).rejects.toThrow("Clipboard unavailable");
+    }, "1234567890")).rejects.toThrow("Clipboard unavailable");
   });
 
   it("keeps current domain statuses separate from the future pending visual token", () => {
@@ -259,7 +267,7 @@ describe("resident card semantics", () => {
     expect(pendingDue.status).toBe("unpaid");
   });
 
-  it("offers online requests only for past and current unpaid periods", () => {
+  it("offers online transfer requests for past, current, and future unpaid periods (advance payment)", () => {
     const overdue = { ...due("unpaid", 9), periodTiming: "past" as const };
     const current = { ...due("unpaid", 10), periodTiming: "current" as const };
     const future = { ...due("unpaid", 11), periodTiming: "future" as const };
@@ -269,9 +277,8 @@ describe("resident card semantics", () => {
     }));
     const optionValues = [...markup.matchAll(/<option value="([^"]+)"/g)].map((match) => match[1]);
 
-    expect(optionValues).toEqual(["2026-09", "2026-10"]);
-    expect(markup).not.toContain("2026-11");
-    expect(markup).not.toContain("0122754561"); // Not shown before reviewing the amount.
+    expect(optionValues).toEqual(["2026-09", "2026-10", "2026-11"]);
+    expect(markup).toContain("November 2026 (Bayar di muka)");
   });
 
   it("shows a pending request on a future month as pending rather than upcoming", () => {

@@ -41,6 +41,9 @@ import { createAuthUser, createFeeRateFixture, createHousehold, createRt, create
 
 type TestDatabase = Awaited<ReturnType<typeof createTestDatabase>>;
 const businessDate = "2026-10-03";
+const futureTestYear = new Date().getUTCFullYear() + 1;
+const futureBusinessDate = `${futureTestYear}-10-03`;
+const futureJoinDate = `${futureTestYear}-11-15`;
 const transitionYear = new Date().getUTCFullYear() + 1;
 const transitionBusinessDate = `${transitionYear}-10-03`;
 
@@ -152,16 +155,16 @@ describe("F12 household lifecycle domain services", () => {
 
   it("creates a resident in a new house, generates month-safe dues, and audits only IDs/counts", async () => {
     const { chairman, rtUnitId } = await createChairmanFixture();
-    const billingYearId = await openBillingYear(rtUnitId);
+    const billingYearId = await openBillingYear(rtUnitId, futureTestYear);
 
     const created = await createHouseholdResident(database, chairman, {
       newHouse: { number: "A-01", label: "Blok A" },
       newHouseMonthlyAmount: 40_000,
-      startsOn: "2026-11-15",
+      startsOn: futureJoinDate,
       fullName: "Warga Baru",
       phone: "+62 812-3456-7890",
       initialPin: "482913",
-    }, businessDate);
+    }, futureBusinessDate);
 
     const dues = await testDatabase.db.select({ month: monthlyDues.month, status: monthlyDues.status })
       .from(monthlyDues).where(eq(monthlyDues.householdId, created.householdId)).orderBy(monthlyDues.month);
@@ -185,9 +188,9 @@ describe("F12 household lifecycle domain services", () => {
       idempotencyKey: feeRates.idempotencyKey,
       requestFingerprint: feeRates.requestFingerprint,
     }).from(feeRates).where(eq(feeRates.householdId, created.householdId));
-    const managementList = await listHouseholdManagement(database, chairman, "A-01", businessDate);
+    const managementList = await listHouseholdManagement(database, chairman, "A-01", futureBusinessDate);
 
-    expect(created).toMatchObject({ startsOn: "2026-11-15", generatedDueCount: 12 });
+    expect(created).toMatchObject({ startsOn: futureJoinDate, generatedDueCount: 12 });
     expect(dues.filter((due) => due.month <= 10).every((due) => due.status === "not_due")).toBe(true);
     expect(dues.filter((due) => due.month >= 11).every((due) => due.status === "unpaid")).toBe(true);
     expect(account).toMatchObject({ id: created.residentAccountId, loginIdentifier: "A-01", status: "active" });
@@ -206,15 +209,15 @@ describe("F12 household lifecycle domain services", () => {
     })).digest("hex"));
     expect(credential?.password).not.toBe("482913");
     expect(credential?.password).toBeTruthy();
-    await expect(resolvePrincipalForUser(database, account!.authUserId, businessDate))
+    await expect(resolvePrincipalForUser(database, account!.authUserId, futureBusinessDate))
       .rejects.toBeInstanceOf(UnauthenticatedError);
-    await expect(resolvePrincipalForUser(database, account!.authUserId, "2026-11-15"))
+    await expect(resolvePrincipalForUser(database, account!.authUserId, futureJoinDate))
       .resolves.toMatchObject({ householdId: created.householdId, personId: created.personId, role: "resident" });
     expect(created).not.toHaveProperty("initialPin");
     expect(audit?.context).toEqual({
       createdResidentAccountId: created.residentAccountId,
       generatedDueCount: 12,
-      startsOn: "2026-11-15",
+      startsOn: futureJoinDate,
     });
     expect(JSON.stringify(audit?.context)).not.toContain("482913");
     expect(await testDatabase.db.select().from(monthlyDues).where(eq(monthlyDues.billingYearId, billingYearId))).toHaveLength(12);
@@ -558,15 +561,15 @@ describe("F12 household lifecycle domain services", () => {
 
   it("edits only the resident profile and house label, and records changed field names", async () => {
     const { chairman, rtUnitId } = await createChairmanFixture();
-    await openBillingYear(rtUnitId);
+    await openBillingYear(rtUnitId, futureTestYear);
     const created = await createHouseholdResident(database, chairman, {
       newHouse: { number: "B-02" },
       newHouseMonthlyAmount: 40_000,
-      startsOn: "2026-11-15",
+      startsOn: futureJoinDate,
       fullName: "Nama Sebelum",
       phone: "081234567890",
       initialPin: "543210",
-    }, businessDate);
+    }, futureBusinessDate);
     const beforeDues = await testDatabase.db.select().from(monthlyDues).where(eq(monthlyDues.householdId, created.householdId));
 
     const edited = await updateHouseholdResident(database, chairman, {

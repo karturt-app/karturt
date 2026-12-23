@@ -12,6 +12,9 @@ import {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const WEATHER_CACHE_TTL_MS = 15 * 60 * 1000;
+const WEATHER_FETCH_TIMEOUT_MS = 5_000;
+
 interface OpenMeteoCurrentResponse {
   current?: {
     temperature_2m?: number;
@@ -25,16 +28,32 @@ interface OpenMeteoCurrentResponse {
   };
 }
 
+let cachedWeather: { payload: LiveWeatherInfo; expiresAt: number } | null = null;
+
 export async function GET() {
+  const now = Date.now();
   const { lat, lon, city, address } = RT05_LOCATION;
-  const fallbackDay = isWibDaytime();
-  const timeAtmosphere = defaultAtmosphereByWib();
+  const fallbackDay = isWibDaytime(now);
+  const timeAtmosphere = defaultAtmosphereByWib(now);
+
+  if (cachedWeather && cachedWeather.expiresAt > now) {
+    const freshAtmosphere: Atmosphere = cachedWeather.payload.isRaining ? "rain" : timeAtmosphere;
+    return NextResponse.json(
+      { ...cachedWeather.payload, atmosphere: freshAtmosphere },
+      {
+        headers: {
+          "Cache-Control": "public, s-maxage=900, stale-while-revalidate=1800",
+        },
+      },
+    );
+  }
 
   try {
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&current=temperature_2m,is_day,precipitation,rain,showers,weather_code,precipitation_probability,wind_speed_10m&models=ecmwf_ifs&timezone=Asia%2FJakarta`;
     const res = await fetch(url, {
       headers: { Accept: "application/json" },
-      cache: "no-store",
+      next: { revalidate: 900 },
+      signal: AbortSignal.timeout(WEATHER_FETCH_TIMEOUT_MS),
     });
 
     if (!res.ok) {
@@ -67,16 +86,35 @@ export async function GET() {
       conditionLabel: describeWeatherCode(weatherCode, isDay),
       city,
       address,
-      updatedAt: new Date().toISOString(),
+      updatedAt: new Date(now).toISOString(),
       precipitationMm,
       precipitationProbability,
       windSpeedKmh,
     };
 
+    cachedWeather = {
+      payload,
+      expiresAt: now + WEATHER_CACHE_TTL_MS,
+    };
+
     return NextResponse.json(payload, {
-      headers: { "Cache-Control": "private, no-cache, no-store, must-revalidate" },
+      headers: {
+        "Cache-Control": "public, s-maxage=900, stale-while-revalidate=1800",
+      },
     });
   } catch {
+    if (cachedWeather) {
+      const staleAtmosphere: Atmosphere = cachedWeather.payload.isRaining ? "rain" : timeAtmosphere;
+      return NextResponse.json(
+        { ...cachedWeather.payload, atmosphere: staleAtmosphere },
+        {
+          headers: {
+            "Cache-Control": "public, s-maxage=300, stale-while-revalidate=1800",
+          },
+        },
+      );
+    }
+
     const fallbackPayload: LiveWeatherInfo = {
       atmosphere: timeAtmosphere,
       isRaining: false,
@@ -86,14 +124,16 @@ export async function GET() {
       conditionLabel: fallbackDay ? "Siang Cerah" : "Malam Tenang",
       city,
       address,
-      updatedAt: new Date().toISOString(),
+      updatedAt: new Date(now).toISOString(),
       precipitationMm: 0,
       precipitationProbability: null,
       windSpeedKmh: 0,
     };
 
     return NextResponse.json(fallbackPayload, {
-      headers: { "Cache-Control": "private, no-cache, no-store, must-revalidate" },
+      headers: {
+        "Cache-Control": "public, s-maxage=120, stale-while-revalidate=600",
+      },
     });
   }
 }
