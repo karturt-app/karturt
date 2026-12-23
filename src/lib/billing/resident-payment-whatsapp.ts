@@ -4,6 +4,7 @@ import { appAccounts, officialAssignments, people } from "@/db/schema";
 import type { ResidentPaymentRequestResult } from "@/lib/billing/resident-payment-request";
 import { monthNames } from "@/lib/billing/resident-card";
 import { officialAssignmentActiveOn } from "@/lib/officials/lifecycle";
+import { getConfiguredTreasurerWhatsApp } from "@/lib/billing/payment-contact-config";
 
 function whatsappNumber(value: string | null) {
   if (!value) return null;
@@ -25,10 +26,6 @@ function rupiah(amount: number) {
     maximumFractionDigits: 0,
   }).format(amount);
 }
-
-// Single-RT Bendahara WhatsApp contact explicitly designated by the RT owner.
-// Keep assignment validation, but use this contact instead of an outdated profile phone.
-const designatedTreasurerWhatsAppNumber = "6281358114984";
 
 export async function getTreasurerWhatsAppNumber(
   database: AppDatabase,
@@ -62,7 +59,8 @@ export async function getTreasurerWhatsAppNumber(
     .limit(2);
 
   if (treasurers.length !== 1) return null;
-  return whatsappNumber(designatedTreasurerWhatsAppNumber) ?? whatsappNumber(treasurers[0].phone);
+  const configured = getConfiguredTreasurerWhatsApp();
+  return whatsappNumber(configured) ?? whatsappNumber(treasurers[0].phone);
 }
 
 export function buildResidentPaymentWhatsAppLink(

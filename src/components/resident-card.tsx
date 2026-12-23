@@ -20,6 +20,10 @@ import {
   type ResidentStatusToken,
 } from "@/lib/billing/resident-card";
 import { ResidentPaymentHistory } from "@/components/resident-payment-history";
+import {
+  getResidentBankTransferConfig,
+  type ResidentBankTransferConfig,
+} from "@/lib/billing/payment-contact-config";
 const icons: Record<ResidentStatusToken, LucideIcon> = {
   PAID: CheckCircle,
   UNPAID: CircleAlert,
@@ -96,18 +100,38 @@ function requestHistoryDate(value: string) {
   }).format(new Date(value));
 }
 
-const RESIDENT_BANK_ACCOUNT_NUMBER = "0122754561";
-
-export async function copyResidentBankAccountNumber(writeText: (value: string) => Promise<void>) {
-  await writeText(RESIDENT_BANK_ACCOUNT_NUMBER);
+export async function copyResidentBankAccountNumber(
+  writeText: (value: string) => Promise<void>,
+  accountNumber?: string,
+) {
+  const resolved = accountNumber ?? getResidentBankTransferConfig()?.accountNumber;
+  if (!resolved) {
+    throw new Error("Nomor rekening transfer belum diatur.");
+  }
+  await writeText(resolved);
 }
 
-export function ResidentBankTransferInstructions() {
+export function ResidentBankTransferInstructions(props: {
+  bankConfig?: ResidentBankTransferConfig | null;
+}) {
+  const config = props.bankConfig !== undefined ? props.bankConfig : getResidentBankTransferConfig();
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
+
+  if (!config) {
+    return (
+      <section className="resident-transfer-instructions" aria-label="Rekening pembayaran">
+        <p>Informasi rekening transfer RT belum diatur. Silakan hubungi pengurus RT untuk tujuan transfer.</p>
+        <p>Silahkan tekan <strong>Konfirmasi dan ajukan</strong> jika sudah siap mengajukan pembayaran.</p>
+      </section>
+    );
+  }
 
   async function copyAccountNumber() {
     try {
-      await copyResidentBankAccountNumber((value) => navigator.clipboard.writeText(value));
+      await copyResidentBankAccountNumber(
+        (value) => navigator.clipboard.writeText(value),
+        config!.accountNumber,
+      );
       setCopyStatus("copied");
     } catch {
       setCopyStatus("failed");
@@ -118,13 +142,13 @@ export function ResidentBankTransferInstructions() {
     <section className="resident-transfer-instructions" aria-label="Rekening pembayaran">
       <p>Silahkan transfer ke rekening berikut sesuai dengan nominal tertampil :</p>
       <div className="resident-transfer-account">
-        <strong>BANK JATIM</strong>
+        <strong>{config.bankName}</strong>
         <div className="resident-transfer-account-row">
-          <p>No. Rek : <span className="resident-transfer-account-number">{RESIDENT_BANK_ACCOUNT_NUMBER}</span></p>
+          <p>No. Rek : <span className="resident-transfer-account-number">{config.accountNumber}</span></p>
           <button
             className="resident-transfer-copy-button"
             type="button"
-            aria-label="Salin nomor rekening BANK JATIM"
+            aria-label={`Salin nomor rekening ${config.bankName}`}
             onClick={() => void copyAccountNumber()}
           >
             {copyStatus === "copied" ? "Tersalin" : "Salin"}
@@ -137,7 +161,7 @@ export function ResidentBankTransferInstructions() {
               ? "Tidak bisa menyalin. Salin nomor rekening secara manual."
               : ""}
         </span>
-        <p>a.n : <strong>SRI WINARSIH</strong></p>
+        <p>a.n : <strong>{config.accountHolder}</strong></p>
       </div>
       <p>Silahkan tekan <strong>Konfirmasi dan ajukan</strong> jika sudah.</p>
     </section>
@@ -169,7 +193,10 @@ export function ResidentPaymentRequestPanel({
   const cancelInFlight = useRef(false);
   const idempotencyKey = useRef<string | null>(null);
   const requestableDues = dues.filter((due) =>
-    due.status === "unpaid" && due.periodTiming !== "future" && due.outstanding > 0 && due.paymentRequestStatus !== "pending",
+    due.status === "unpaid" && due.outstanding > 0 && due.paymentRequestStatus !== "pending",
+  );
+  const futurePeriods = new Set(
+    requestableDues.filter((due) => due.periodTiming === "future").map(duePeriod),
   );
   const requestablePeriods = new Set(requestableDues.map(duePeriod));
   const selectedDues = requestableDues.filter((due) =>
@@ -304,7 +331,7 @@ export function ResidentPaymentRequestPanel({
       <h2 id="payment-request-title">Ajukan pembayaran</h2>
       {requestableDues.length > 0 ? (
         <>
-      <p>Pilih bulan. Iuran Belum bayar yang lebih lama dan belum diajukan ikut dihitung otomatis.</p>
+      <p>Pilih bulan terakhir yang ingin dibayar (termasuk bayar di muka untuk bulan depan). Iuran Belum bayar yang lebih lama dan belum diajukan ikut dihitung otomatis.</p>
       <label className="payment-request-label" htmlFor="payment-request-period">Bulan terakhir yang ingin diajukan</label>
       <select
         id="payment-request-period"
@@ -315,7 +342,9 @@ export function ResidentPaymentRequestPanel({
       >
         <option value="">Pilih bulan</option>
         {[...requestablePeriods].sort().map((period) => (
-          <option key={period} value={period}>{periodLabel(period)}</option>
+          <option key={period} value={period}>
+            {periodLabel(period)}{futurePeriods.has(period) ? " (Bayar di muka)" : ""}
+          </option>
         ))}
       </select>
 

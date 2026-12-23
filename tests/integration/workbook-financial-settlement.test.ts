@@ -152,19 +152,19 @@ describe("workbook financial settlement fixture", () => {
     expect(fixture.verifiedTotalAmount).toBe(9 * MONTHLY_AMOUNT);
     expect(fixture.duplicateVerificationRejected).toBe(true);
 
-    let futureRequestRejected = false;
+    let unavailablePeriodRejected = false;
     try {
       await createResidentPaymentRequest(
         database,
         residentPrincipal,
-        { period: "2026-11", idempotencyKey: randomUUID() },
+        { period: "2027-01", idempotencyKey: randomUUID() },
         WORKBOOK_FINANCIAL_BUSINESS_DATE,
       );
     } catch (error) {
       if (!(error instanceof PaymentRequestPeriodUnavailableError)) throw error;
-      futureRequestRejected = true;
+      unavailablePeriodRejected = true;
     }
-    expect(futureRequestRejected).toBe(true);
+    expect(unavailablePeriodRejected).toBe(true);
 
     const dueRows = await testDatabase.db
       .select({

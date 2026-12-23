@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { getCurrentPrincipal } from "@/lib/auth/principal";
-import { isNewHouseholdMonthlyFeeOption } from "@/lib/households/fee-options";
+import { isValidNewHouseholdMonthlyFee } from "@/lib/households/fee-options";
 import { jakartaBusinessDate } from "@/lib/officials/lifecycle";
 import {
   createHouseholdResident,
@@ -36,7 +36,7 @@ const createSchema = z.object({
   initialPin: z.string().regex(/^\d{6}$/),
 }).strict()
   .refine((value) => Boolean(value.houseId) !== Boolean(value.newHouse))
-  .refine((value) => value.newHouse ? isNewHouseholdMonthlyFeeOption(value.newHouseMonthlyAmount) : value.newHouseMonthlyAmount === undefined);
+  .refine((value) => value.newHouse ? isValidNewHouseholdMonthlyFee(value.newHouseMonthlyAmount) : value.newHouseMonthlyAmount === undefined);
 
 export async function GET(request: Request) {
   try {

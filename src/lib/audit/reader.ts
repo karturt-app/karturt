@@ -17,6 +17,7 @@ export const auditActions = {
   "payment.cash_recorded": "Pembayaran tunai dicatat",
   "payment.reversed": "Pembayaran dibatalkan",
   "fee_rate.created": "Tarif iuran dijadwalkan",
+  "billing_year.opened": "Tahun tagihan baru dibuka",
   "billing.adjustment_created": "Kewajiban iuran disesuaikan",
   "billing.sheet2_opening_balance_imported": "Saldo awal dicatat",
   "waiver.created": "Pemutihan iuran dicatat",

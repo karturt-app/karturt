@@ -99,7 +99,15 @@ async function carryForwardRecordedHouseholdTariffs(
   if (ratesToCarry.length === 0) return;
 
   const businessDate = jakartaBusinessDate();
-  if (`${year.year}-01` <= businessDate.slice(0, 7)) {
+  const [existingDue] = await transaction
+    .select({ id: monthlyDues.id })
+    .from(monthlyDues)
+    .where(and(
+      eq(monthlyDues.rtUnitId, rtUnitId),
+      eq(monthlyDues.billingYearId, year.id),
+    ))
+    .limit(1);
+  if (existingDue && `${year.year}-01` <= businessDate.slice(0, 7)) {
     throw new Error("A corrected household tariff must be carried forward before January begins; add a future effective tariff instead.");
   }
   const { appAccountId } = await assertActiveChairman(

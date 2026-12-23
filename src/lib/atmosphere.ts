@@ -220,6 +220,16 @@ export function useWeatherSync(): void {
       try {
         let data: LiveWeatherInfo | null = null;
         try {
+          const res = await fetch("/api/weather", {
+            headers: { Accept: "application/json" },
+          });
+          if (res.ok) {
+            data = (await res.json()) as LiveWeatherInfo;
+          }
+        } catch {
+          // Fallback to direct Open-Meteo fetch if /api/weather fails
+        }
+        if (!data) {
           const { lat, lon, city, address } = RT05_LOCATION;
           const openMeteoUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&current=temperature_2m,is_day,precipitation,rain,showers,weather_code,precipitation_probability,wind_speed_10m&models=ecmwf_ifs&timezone=Asia%2FJakarta`;
           const directRes = await fetch(openMeteoUrl, { headers: { Accept: "application/json" } });
@@ -261,16 +271,6 @@ export function useWeatherSync(): void {
               windSpeedKmh,
             };
           }
-        } catch {
-          // Fallback to /api/weather if direct fetch fails
-        }
-        if (!data) {
-          const res = await fetch("/api/weather", {
-            headers: { Accept: "application/json" },
-            cache: "no-store",
-          });
-          if (!res.ok) return;
-          data = (await res.json()) as LiveWeatherInfo;
         }
         if (!active || !data || !data.atmosphere) return;
 

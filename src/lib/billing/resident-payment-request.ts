@@ -120,8 +120,9 @@ export async function createResidentPaymentRequest(
   database: AppDatabase,
   principal: Principal,
   input: { period: string; idempotencyKey: string },
-  businessDate = jakartaBusinessDate(),
+  _businessDate = jakartaBusinessDate(),
 ): Promise<ResidentPaymentRequestResult> {
+  void _businessDate;
   if (principal.role !== "resident") {
     throw new Error("Forbidden: payment requests are available only to an active resident principal.");
   }
@@ -138,10 +139,6 @@ export async function createResidentPaymentRequest(
   }
 
   const target = parsePeriod(input.period);
-  const [currentYear, currentMonth] = businessDate.split("-").slice(0, 2).map(Number);
-  if (target.year > currentYear! || (target.year === currentYear! && target.month > currentMonth!)) {
-    throw new PaymentRequestPeriodUnavailableError("Bulan iuran ini belum tersedia.");
-  }
   const fingerprint = requestFingerprint(input.period);
 
   try {

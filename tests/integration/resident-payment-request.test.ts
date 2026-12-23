@@ -312,7 +312,7 @@ describe("resident payment request transactions", () => {
     await testDatabase.close();
   });
 
-  it("rejects future transfer periods at Jakarta month boundaries without side effects", async () => {
+  it("allows advance transfer requests for generated future unpaid periods while rejecting missing periods", async () => {
     const { db } = testDatabase;
     const resident = await createResident(db, { dues: [
       { period: "2026-09" },
@@ -320,15 +320,9 @@ describe("resident payment request transactions", () => {
       { period: "2026-11" },
     ] });
 
-    for (const [period, businessDate] of [
-      ["2026-10", "2026-09-30"],
-      ["2026-11", "2026-10-01"],
-      ["2026-11", "2026-10-31"],
-    ] as const) {
-      await expect(createResidentPaymentRequest(db as never, resident.principal, {
-        period, idempotencyKey: key(),
-      }, businessDate)).rejects.toBeInstanceOf(PaymentRequestPeriodUnavailableError);
-    }
+    await expect(createResidentPaymentRequest(db as never, resident.principal, {
+      period: "2026-12", idempotencyKey: key(),
+    }, "2026-10-01")).rejects.toBeInstanceOf(PaymentRequestPeriodUnavailableError);
 
     await expect(db.select().from(paymentRequests).where(eq(paymentRequests.householdId, resident.householdId)))
       .resolves.toHaveLength(0);
@@ -338,15 +332,14 @@ describe("resident payment request transactions", () => {
     ))).resolves.toHaveLength(0);
 
     const accepted = await createResidentPaymentRequest(db as never, resident.principal, {
-      period: "2026-10", idempotencyKey: key(),
+      period: "2026-11", idempotencyKey: key(),
     }, "2026-10-01");
     expect(accepted).toMatchObject({
       status: "pending",
-      periods: ["2026-09", "2026-10"],
-      totalAmount: 80000,
+      periods: ["2026-09", "2026-10", "2026-11"],
+      totalAmount: 120000,
       idempotentReplay: false,
     });
-    expect(accepted.periods).not.toContain("2026-11");
   });
 
   it("auto-selects older unpaid months across billing years and keeps due status unchanged", async () => {
@@ -689,14 +682,21 @@ describe("resident payment request transactions", () => {
       createdAt: new Date("2026-06-18T03:00:00.000Z"),
       idempotentReplay: false,
     };
-    const link = await createResidentPaymentWhatsAppLink(db as never, {
-      rtUnitId: resident.rtUnitId,
-      houseNumber: "R-07",
-      residentName: "Warga Uji",
-      request,
-    });
+    const previousOverride = process.env.KARTURT_TREASURER_WHATSAPP;
+    delete process.env.KARTURT_TREASURER_WHATSAPP;
+    let link: string | null;
+    try {
+      link = await createResidentPaymentWhatsAppLink(db as never, {
+        rtUnitId: resident.rtUnitId,
+        houseNumber: "R-07",
+        residentName: "Warga Uji",
+        request,
+      });
+    } finally {
+      if (previousOverride !== undefined) process.env.KARTURT_TREASURER_WHATSAPP = previousOverride;
+    }
 
-    expect(link).toMatch(/^https:\/\/wa\.me\/6281358114984\?text=/);
+    expect(link).toMatch(/^https:\/\/wa\.me\/628123456789\?text=/);
     const message = new URL(link!).searchParams.get("text") ?? "";
     expect(message).toContain("Nama: Warga Uji");
     expect(message).toContain("Nomor rumah: R-07");
@@ -704,6 +704,21 @@ describe("resident payment request transactions", () => {
     expect(message.replace(/\s/g, "")).toContain("Rp135.000");
     expect(message).toContain("Waktu pengajuan:");
     expect(message).toContain("Nomor pengajuan: KRT-91A2B3C4D5E6");
+
+    // Verify environment override takes precedence over the DB phone when configured.
+    process.env.KARTURT_TREASURER_WHATSAPP = "6281999888777";
+    try {
+      const overrideLink = await createResidentPaymentWhatsAppLink(db as never, {
+        rtUnitId: resident.rtUnitId,
+        houseNumber: "R-07",
+        residentName: "Warga Uji",
+        request,
+      });
+      expect(overrideLink).toMatch(/^https:\/\/wa\.me\/6281999888777\?text=/);
+    } finally {
+      if (previousOverride !== undefined) process.env.KARTURT_TREASURER_WHATSAPP = previousOverride;
+      else delete process.env.KARTURT_TREASURER_WHATSAPP;
+    }
 
     const otherRt = await createRt(db);
     await expect(createResidentPaymentWhatsAppLink(db as never, {

@@ -179,7 +179,8 @@ describe("F12 household lifecycle authorization and adversarial input", () => {
 
   it.each([
     ["missing tariff", undefined],
-    ["unsupported tier", 40_001],
+    ["negative tariff", -10_000],
+    ["decimal tariff", 40_000.5],
     ["free tier", 0],
   ])("rejects %s for a new house before writing", async (_description, amount) => {
     const { chairman } = await createChairmanFixture();

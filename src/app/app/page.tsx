@@ -4,7 +4,7 @@ import { getResidentProfile } from "@/lib/billing/resident-profile";
 import { jakartaBusinessDate } from "@/lib/officials/lifecycle";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { Settings } from "lucide-react";
+import { ArrowRight, CalendarClock, Settings } from "lucide-react";
 import { Brand } from "@/components/brand";
 import { SiteFooter } from "@/components/site-footer";
 import { SignOutButton } from "@/components/sign-out-button";
@@ -18,6 +18,7 @@ import {
   MfaEnrollmentRequiredError,
 } from "@/lib/auth/principal";
 import { getTreasurerPaymentRequestQueue } from "@/lib/billing/treasurer-payment-requests";
+import { getOfficialDashboardSummary } from "@/lib/reports/official-dashboard-summary";
 
 export const metadata: Metadata = {
   title: "Ruang akun",
@@ -34,6 +35,13 @@ const roleNames = {
   system_admin: "System Admin",
 } as const;
 
+const rupiah = (amount: number) =>
+  new Intl.NumberFormat("id-ID", {
+    style: "currency",
+    currency: "IDR",
+    maximumFractionDigits: 0,
+  }).format(amount);
+
 export default async function AccountHomePage() {
   let principal;
   try {
@@ -44,13 +52,22 @@ export default async function AccountHomePage() {
     if (error instanceof UnauthenticatedError) redirect("/login/warga");
     throw error;
   }
+  const businessDate = jakartaBusinessDate();
+  const db = getDb();
   const profile =
     principal.role === "resident"
-      ? await getResidentProfile(getDb(), principal)
+      ? await getResidentProfile(db, principal)
       : null;
-  const treasurerRequests = principal.role === "treasurer"
-    ? await getTreasurerPaymentRequestQueue(getDb(), principal)
-    : null;
+  const [treasurerRequests, officialSummary] =
+    principal.role === "treasurer"
+      ? await Promise.all([
+          getTreasurerPaymentRequestQueue(db, principal),
+          getOfficialDashboardSummary(db, principal, businessDate),
+        ])
+      : principal.role === "rt_chairman"
+        ? [null, await getOfficialDashboardSummary(db, principal, businessDate)]
+        : [null, null];
+
   return (
     <main className="page-shell">
       <header className="topbar">
@@ -75,18 +92,74 @@ export default async function AccountHomePage() {
       {profile ? (
         <>
           <PaymentNotifications accountId={principal.appAccountId} role="resident" />
-          <ResidentCard profile={profile} businessDate={jakartaBusinessDate()} />
+          <ResidentCard profile={profile} businessDate={businessDate} />
         </>
       ) : principal.role === "treasurer" ? (
         <>
-          <TreasurerDashboard requests={treasurerRequests ?? []} />
+          <TreasurerDashboard requests={treasurerRequests ?? []} summary={officialSummary} />
           <PaymentNotifications accountId={principal.appAccountId} role="treasurer" />
         </>
       ) : principal.role === "rt_chairman" ? (
         <section className="app-card role-overview" aria-labelledby="chairman-overview-title">
           <span className="account-badge">{roleNames[principal.role]}</span>
           <h1 id="chairman-overview-title">Kelola RT</h1>
-          <p>Pilih tugas yang ingin dikerjakan.</p>
+          <p>Pantau ringkasan iuran RT dan pilih tugas yang ingin dikerjakan.</p>
+
+          {officialSummary?.showYearEndReminder && officialSummary.nextYearToOpen && (
+            <div className="year-end-banner" role="region" aria-label="Pengingat pembukaan tahun tagihan baru">
+              <div className="year-end-banner-icon" aria-hidden="true">
+                <CalendarClock size={22} />
+              </div>
+              <div className="year-end-banner-copy">
+                <strong>Persiapan Tahun Buku {officialSummary.nextYearToOpen}</strong>
+                <p>
+                  Tahun tagihan {officialSummary.nextYearToOpen} belum dibuka. Buka sebelum 1 Januari {officialSummary.nextYearToOpen} agar tagihan seluruh rumah aktif siap tepat waktu.
+                </p>
+              </div>
+              <Link className="button button--primary year-end-banner-cta" href="/app/tarif">
+                Buka tahun {officialSummary.nextYearToOpen} <ArrowRight size={16} aria-hidden="true" />
+              </Link>
+            </div>
+          )}
+
+          {officialSummary && (
+            <section className="official-summary-grid official-summary-grid--chairman" aria-label="Ringkasan kondisi RT">
+              <Link className="official-summary-card official-summary-card--link" href="/app/tarif">
+                <span className="official-summary-label">Tahun buku aktif</span>
+                <strong className="official-summary-value">
+                  {officialSummary.activeBillingYear ?? "Belum ada"}
+                </strong>
+                <span className="official-summary-sub">
+                  {officialSummary.activeBillingYear ? "Status terbuka" : "Buka di menu Tarif"}
+                </span>
+              </Link>
+
+              <Link className="official-summary-card official-summary-card--link" href="/app/rumah">
+                <span className="official-summary-label">Rumah aktif</span>
+                <strong className="official-summary-value">
+                  {officialSummary.activeHouseholdCount} rumah
+                </strong>
+                <span className="official-summary-sub">Kelola data warga</span>
+              </Link>
+
+              <Link className="official-summary-card official-summary-card--link" href="/app/laporan">
+                <span className="official-summary-label">Realisasi · {officialSummary.currentMonthLabel}</span>
+                <strong className="official-summary-value">{officialSummary.currentMonthRealizationPct}%</strong>
+                <span className="official-summary-sub">{rupiah(officialSummary.currentMonthReceived)} masuk</span>
+              </Link>
+
+              <Link className="official-summary-card official-summary-card--link" href="/app/laporan">
+                <span className="official-summary-label">Tunggakan lewat jatuh tempo</span>
+                <strong className={`official-summary-value${officialSummary.overdueTotalAmount > 0 ? " is-alert" : ""}`}>
+                  {rupiah(officialSummary.overdueTotalAmount)}
+                </strong>
+                <span className="official-summary-sub">
+                  {officialSummary.overdueHouseholdCount} rumah · {officialSummary.overduePeriodCount} periode
+                </span>
+              </Link>
+            </section>
+          )}
+
           <div className="role-overview-grid">
             <section className="role-overview-group" aria-labelledby="chairman-people-title">
               <h2 id="chairman-people-title">Warga &amp; pengurus</h2>
@@ -98,18 +171,19 @@ export default async function AccountHomePage() {
             <section className="role-overview-group" aria-labelledby="chairman-report-title">
               <h2 id="chairman-report-title">Laporan</h2>
               <nav aria-label="Laporan RT">
-                <Link href="/app/laporan">Laporan iuran</Link>
+                <Link href="/app/laporan">Laporan &amp; matriks iuran</Link>
+                <Link href="/app/aktivitas">Riwayat aktivitas</Link>
+              </nav>
+            </section>
+            <section className="role-overview-group" aria-labelledby="chairman-billing-title">
+              <h2 id="chairman-billing-title">Pengaturan iuran</h2>
+              <nav aria-label="Pengaturan iuran RT">
+                <Link href="/app/tarif">Tarif &amp; tahun tagihan</Link>
+                <Link href="/app/penyesuaian">Penyesuaian kewajiban</Link>
+                <Link href="/app/pemutihan">Pemutihan iuran</Link>
               </nav>
             </section>
           </div>
-          <details className="role-settings">
-            <summary>Pengaturan iuran</summary>
-            <nav aria-label="Pengaturan iuran RT">
-              <Link href="/app/tarif">Tarif iuran</Link>
-              <Link href="/app/penyesuaian">Penyesuaian kewajiban</Link>
-              <Link href="/app/pemutihan">Pemutihan iuran</Link>
-            </nav>
-          </details>
         </section>
       ) : (
         <section className="app-card role-overview" aria-labelledby="admin-overview-title">
