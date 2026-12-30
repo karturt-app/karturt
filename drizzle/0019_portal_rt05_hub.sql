@@ -40,6 +40,7 @@ CREATE TABLE "portal_links" (
 	"title" varchar(120) NOT NULL,
 	"description" varchar(280) NOT NULL,
 	"url" text NOT NULL,
+	"folder_name" varchar(60),
 	"category" varchar(32) DEFAULT 'layanan' NOT NULL,
 	"icon_key" varchar(32) DEFAULT 'globe' NOT NULL,
 	"open_mode" varchar(16) DEFAULT 'new_tab' NOT NULL,
@@ -58,7 +59,7 @@ CREATE TABLE "portal_settings" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"rt_unit_id" uuid NOT NULL,
 	"portal_title" varchar(120) DEFAULT 'Portal RT.05' NOT NULL,
-	"portal_subtitle" varchar(240) DEFAULT 'Satu pintu layanan iuran, CCTV, pengumuman, dan informasi warga RT.05.' NOT NULL,
+	"portal_subtitle" varchar(240) DEFAULT 'Cek iuran bulanan, pantau CCTV, dan informasi seputar RT' NOT NULL,
 	"running_text" varchar(300),
 	"running_text_enabled" boolean DEFAULT true NOT NULL,
 	"cctv_url" text,
@@ -71,6 +72,23 @@ CREATE TABLE "portal_settings" (
 	CONSTRAINT "portal_settings_title_not_blank" CHECK (length(trim("portal_settings"."portal_title")) > 0),
 	CONSTRAINT "portal_settings_subtitle_not_blank" CHECK (length(trim("portal_settings"."portal_subtitle")) > 0),
 	CONSTRAINT "portal_settings_cctv_label_not_blank" CHECK (length(trim("portal_settings"."cctv_label")) > 0)
+);
+--> statement-breakpoint
+CREATE TABLE "push_subscriptions" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"rt_unit_id" uuid NOT NULL,
+	"app_account_id" uuid NOT NULL,
+	"household_id" uuid,
+	"role" varchar(32) NOT NULL,
+	"endpoint" text NOT NULL,
+	"p256dh" text NOT NULL,
+	"auth" text NOT NULL,
+	"user_agent" varchar(240),
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "push_subscriptions_endpoint_not_blank" CHECK (length(trim("push_subscriptions"."endpoint")) > 0),
+	CONSTRAINT "push_subscriptions_p256dh_not_blank" CHECK (length(trim("push_subscriptions"."p256dh")) > 0),
+	CONSTRAINT "push_subscriptions_auth_not_blank" CHECK (length(trim("push_subscriptions"."auth")) > 0)
 );
 --> statement-breakpoint
 CREATE TABLE "umkm_products" (
@@ -120,6 +138,9 @@ ALTER TABLE "portal_contacts" ADD CONSTRAINT "portal_contacts_rt_unit_id_rt_unit
 ALTER TABLE "portal_links" ADD CONSTRAINT "portal_links_rt_unit_id_rt_units_id_fk" FOREIGN KEY ("rt_unit_id") REFERENCES "public"."rt_units"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "portal_settings" ADD CONSTRAINT "portal_settings_rt_unit_id_rt_units_id_fk" FOREIGN KEY ("rt_unit_id") REFERENCES "public"."rt_units"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "portal_settings" ADD CONSTRAINT "portal_settings_updated_by_account_id_app_accounts_id_fk" FOREIGN KEY ("updated_by_account_id") REFERENCES "public"."app_accounts"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "push_subscriptions" ADD CONSTRAINT "push_subscriptions_rt_unit_id_rt_units_id_fk" FOREIGN KEY ("rt_unit_id") REFERENCES "public"."rt_units"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "push_subscriptions" ADD CONSTRAINT "push_subscriptions_app_account_id_app_accounts_id_fk" FOREIGN KEY ("app_account_id") REFERENCES "public"."app_accounts"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "push_subscriptions" ADD CONSTRAINT "push_subscriptions_household_id_households_id_fk" FOREIGN KEY ("household_id") REFERENCES "public"."households"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "umkm_products" ADD CONSTRAINT "umkm_products_shop_id_umkm_shops_id_fk" FOREIGN KEY ("shop_id") REFERENCES "public"."umkm_shops"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "umkm_products" ADD CONSTRAINT "umkm_products_rt_unit_id_rt_units_id_fk" FOREIGN KEY ("rt_unit_id") REFERENCES "public"."rt_units"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "umkm_shops" ADD CONSTRAINT "umkm_shops_rt_unit_id_rt_units_id_fk" FOREIGN KEY ("rt_unit_id") REFERENCES "public"."rt_units"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
@@ -129,6 +150,9 @@ CREATE INDEX "portal_announcements_rt_order_idx" ON "portal_announcements" USING
 CREATE INDEX "portal_contacts_rt_order_idx" ON "portal_contacts" USING btree ("rt_unit_id","sort_order","name");--> statement-breakpoint
 CREATE INDEX "portal_links_rt_order_idx" ON "portal_links" USING btree ("rt_unit_id","sort_order","title");--> statement-breakpoint
 CREATE UNIQUE INDEX "portal_settings_rt_uq" ON "portal_settings" USING btree ("rt_unit_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "push_subscriptions_endpoint_uq" ON "push_subscriptions" USING btree ("endpoint");--> statement-breakpoint
+CREATE INDEX "push_subscriptions_account_idx" ON "push_subscriptions" USING btree ("app_account_id");--> statement-breakpoint
+CREATE INDEX "push_subscriptions_rt_role_idx" ON "push_subscriptions" USING btree ("rt_unit_id","role");--> statement-breakpoint
 CREATE INDEX "umkm_products_shop_order_idx" ON "umkm_products" USING btree ("shop_id","sort_order","created_at");--> statement-breakpoint
 CREATE UNIQUE INDEX "umkm_shops_rt_household_uq" ON "umkm_shops" USING btree ("rt_unit_id","household_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "umkm_shops_rt_slug_uq" ON "umkm_shops" USING btree ("rt_unit_id","slug");--> statement-breakpoint

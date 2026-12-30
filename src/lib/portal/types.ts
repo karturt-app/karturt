@@ -56,6 +56,7 @@ export interface PortalLinkDto {
   title: string;
   description: string;
   url: string;
+  folderName: string | null;
   category: PortalLinkCategory;
   iconKey: PortalLinkIconKey;
   openMode: PortalLinkOpenMode;
@@ -63,6 +64,22 @@ export interface PortalLinkDto {
   sortOrder: number;
   updatedAt: string;
 }
+
+export interface DefaultLinkFolderSpec {
+  name: string;
+  description: string;
+}
+
+export const DEFAULT_LINK_FOLDERS: readonly DefaultLinkFolderSpec[] = [
+  {
+    name: "Idul Adha",
+    description: "Laporan dan dokumen kegiatan Idul Adha warga RT.05.",
+  },
+  {
+    name: "Agustusan",
+    description: "Laporan pertanggungjawaban dan arsip kegiatan peringatan HUT RI.",
+  },
+] as const;
 
 export interface PortalPublicSnapshot {
   portalTitle: string;
@@ -97,7 +114,7 @@ export const ANNOUNCEMENT_CATEGORY_LABELS: Record<PortalAnnouncementCategory, st
 
 export const CONTACT_CATEGORY_LABELS: Record<PortalContactCategory, string> = {
   pengurus: "Pengurus RT",
-  keamanan: "Keamanan & Ronda",
+  keamanan: "Keamanan",
   darurat: "Layanan Darurat",
   layanan: "Layanan Lingkungan",
 };

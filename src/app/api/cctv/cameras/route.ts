@@ -90,6 +90,77 @@ function normalizeCamera(raw: unknown, index: number): LiveCctvCamera | null {
   };
 }
 
+async function probeTunnelOrigin(origin: string): Promise<boolean> {
+  const probeController = new AbortController();
+  const probeTimeout = setTimeout(() => probeController.abort(), 2500);
+  try {
+    // Lightweight root-origin HEAD check: detects dead Cloudflare Quick Tunnels
+    // (DNS failure / HTTP 530/502/503/504) WITHOUT touching MediaMTX stream paths/muxers.
+    const res = await fetch(`${origin}/`, {
+      method: "HEAD",
+      cache: "no-store",
+      redirect: "manual",
+      signal: probeController.signal,
+      headers: { "user-agent": "Portal-RT05/2.0" },
+    });
+    if (res.status === 530 || res.status === 502 || res.status === 503 || res.status === 504) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(probeTimeout);
+  }
+}
+
+async function applyLiveTunnelReachability(cameras: LiveCctvCamera[]): Promise<LiveCctvCamera[]> {
+  const origins = new Set<string>();
+  for (const cam of cameras) {
+    if (cam.status === "offline") continue;
+    const candidate = cam.subStreamUrl ?? cam.streamUrl;
+    if (!candidate) continue;
+    try {
+      const parsed = new URL(candidate);
+      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+        origins.add(parsed.origin);
+      }
+    } catch {
+      // ignore invalid URL
+    }
+  }
+
+  if (origins.size === 0) return cameras;
+
+  const results = new Map<string, boolean>();
+  await Promise.all(
+    Array.from(origins).map(async (origin) => {
+      results.set(origin, await probeTunnelOrigin(origin));
+    }),
+  );
+
+  return cameras.map((cam) => {
+    if (cam.status === "offline") return cam;
+    const candidate = cam.subStreamUrl ?? cam.streamUrl;
+    if (!candidate) {
+      return { ...cam, status: "offline" as const };
+    }
+    try {
+      const origin = new URL(candidate).origin;
+      if (results.get(origin) === false) {
+        return {
+          ...cam,
+          status: "offline" as const,
+          lastEvent: "Tunnel kamera tidak aktif",
+        };
+      }
+    } catch {
+      return { ...cam, status: "offline" as const };
+    }
+    return cam;
+  });
+}
+
 export async function GET() {
   let principal;
   try {
@@ -151,9 +222,10 @@ export async function GET() {
 
     const rawJson = (await response.json().catch(() => null)) as { cameras?: unknown } | null;
     const rawList = Array.isArray(rawJson?.cameras) ? rawJson.cameras : [];
-    const cameras = rawList
+    const normalizedCameras = rawList
       .map((item, idx) => normalizeCamera(item, idx))
       .filter((item): item is LiveCctvCamera => item !== null);
+    const cameras = await applyLiveTunnelReachability(normalizedCameras);
 
     const payload: LiveCctvFeedResponse = {
       cameras,

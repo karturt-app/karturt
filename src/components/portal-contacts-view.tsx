@@ -66,8 +66,8 @@ export function PortalContactsView({
           </p>
           <h1 id="portal-contacts-title">Kontak Penting RT.05</h1>
           <p className="portal-module-subtitle">
-            Mau hubungi pengurus, pos kamling, atau nomor darurat? Tinggal ketuk
-            Telepon atau WhatsApp.
+            Mau hubungi pengurus atau nomor darurat? Tinggal ketuk Telepon atau
+            WhatsApp.
           </p>
         </div>
         {isChairman && (
@@ -99,7 +99,10 @@ export function PortalContactsView({
           <span>Semua</span>
           <span className="portal-pill-count">{countsByCategory.all}</span>
         </button>
-        {CATEGORY_ORDER.map((category) => (
+        {CATEGORY_ORDER.filter(
+          (category) =>
+            category !== "keamanan" || (countsByCategory[category] ?? 0) > 0,
+        ).map((category) => (
           <button
             key={category}
             type="button"
@@ -197,8 +200,8 @@ export function PortalContactsView({
           </div>
           <h2>Belum ada nomor yang disimpan</h2>
           <p>
-            Nomor pengurus, pos kamling, dan layanan darurat akan muncul di sini
-            begitu Ketua RT menambahkannya.
+            Nomor pengurus dan layanan darurat akan muncul di sini begitu Ketua
+            RT menambahkannya.
           </p>
           {isChairman && (
             <Link

@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { Pool } from "pg";
 import { and, eq, inArray } from "drizzle-orm";
 import { drizzle as drizzlePostgres } from "drizzle-orm/node-postgres";
+import { assertOfficialMigrationSqlNames } from "@/db/migration-chain";
 import type { AppDatabase } from "@/db/client";
 import {
   activeDueSettlements,
@@ -115,9 +116,7 @@ function makePool(applicationName: string, max: number): DbPool {
 const migrationsDirectory = resolve(process.cwd(), "drizzle");
 const evidencePath = resolve(process.cwd(), "docs/launch-safety-evidence/postgres-independent-concurrency.json");
 const migrationNames = readdirSync(migrationsDirectory).filter((name) => name.endsWith(".sql")).sort();
-if (migrationNames.length !== 19 || migrationNames.at(-1) !== "0018_0018_household_tariff_recording_correction.sql") {
-  throw new Error("Concurrency proof requires the checked-in 0000–0017 migration set.");
-}
+assertOfficialMigrationSqlNames(migrationNames);
 
 let observerPool: DbPool;
 let fixturePool: DbPool;

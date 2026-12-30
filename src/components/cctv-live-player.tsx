@@ -21,15 +21,9 @@ import {
   stripHlsQueryParams,
   writeCachedThumb,
 } from "@/lib/cctv/hls-utils";
+import type { CctvPlayerState } from "@/lib/cctv/camera-status";
 
-type ConnectionState =
-  | "idle"
-  | "connecting"
-  | "live"
-  | "reconnecting"
-  | "error"
-  | "offline"
-  | "rtsp-unsupported";
+export type CctvConnectionState = CctvPlayerState;
 
 interface CctvLivePlayerProps {
   camera: LiveCctvCamera;
@@ -38,6 +32,7 @@ interface CctvLivePlayerProps {
   autoStart?: boolean;
   paused?: boolean;
   onExpand?: () => void;
+  onConnectionChange?: (state: CctvConnectionState) => void;
   showSnapshotButton?: boolean;
 }
 
@@ -48,6 +43,7 @@ export function CctvLivePlayer({
   autoStart = false,
   paused = false,
   onExpand,
+  onConnectionChange,
   showSnapshotButton = false,
 }: CctvLivePlayerProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -73,10 +69,19 @@ export function CctvLivePlayer({
   const [isStarted, setIsStarted] = useState<boolean>(autoStart);
   const [muted, setMuted] = useState<boolean>(true);
   const [reloadNonce, setReloadNonce] = useState<number>(0);
-  const [connState, setConnState] = useState<ConnectionState>("idle");
+  const [connState, setConnState] = useState<CctvConnectionState>("idle");
   const [cachedThumb, setCachedThumb] = useState<string | null>(null);
   const [wibClock, setWibClock] = useState<string>("");
   const [snapshotFeedback, setSnapshotFeedback] = useState<string | null>(null);
+  const onConnectionChangeRef = useRef(onConnectionChange);
+
+  useEffect(() => {
+    onConnectionChangeRef.current = onConnectionChange;
+  }, [onConnectionChange]);
+
+  useEffect(() => {
+    onConnectionChangeRef.current?.(connState);
+  }, [connState]);
 
   const activeUrl =
     quality === "main"
@@ -153,10 +158,13 @@ export function CctvLivePlayer({
       }
     };
 
+    let lastCurrentTime = video.currentTime;
+
     const onPlaying = () => {
-      if (disposed) return;
+      if (disposed || paused || document.visibilityState === "hidden") return;
       clearTimers();
       retryCountRef.current = 0;
+      lastCurrentTime = video.currentTime;
       setConnState("live");
 
       window.setTimeout(() => {
@@ -179,6 +187,18 @@ export function CctvLivePlayer({
       }, 800);
     };
 
+    const onTimeUpdate = () => {
+      if (disposed || paused || document.visibilityState === "hidden" || video.paused) return;
+      if (video.currentTime > lastCurrentTime) {
+        lastCurrentTime = video.currentTime;
+        if (waitingTimerRef.current !== null) {
+          window.clearTimeout(waitingTimerRef.current);
+          waitingTimerRef.current = null;
+        }
+        setConnState((prev) => (prev === "live" ? prev : "live"));
+      }
+    };
+
     const onWaiting = () => {
       if (disposed || paused || document.visibilityState === "hidden") return;
       if (waitingTimerRef.current !== null) return;
@@ -190,13 +210,31 @@ export function CctvLivePlayer({
       }, 8000);
     };
 
+    const onPause = () => {
+      if (disposed) return;
+      if (paused || document.visibilityState === "hidden") {
+        if (waitingTimerRef.current !== null) {
+          window.clearTimeout(waitingTimerRef.current);
+          waitingTimerRef.current = null;
+        }
+        setConnState((prev) =>
+          prev === "live" || prev === "connecting" || prev === "reconnecting"
+            ? "idle"
+            : prev,
+        );
+      }
+    };
+
     const onNativeError = () => {
       if (disposed) return;
       setConnState("error");
     };
 
     video.addEventListener("playing", onPlaying);
+    video.addEventListener("timeupdate", onTimeUpdate);
     video.addEventListener("waiting", onWaiting);
+    video.addEventListener("stalled", onWaiting);
+    video.addEventListener("pause", onPause);
 
     async function setupPlayback() {
       if (!video || !activeUrl || disposed) return;
@@ -315,7 +353,10 @@ export function CctvLivePlayer({
       disposed = true;
       clearTimers();
       video.removeEventListener("playing", onPlaying);
+      video.removeEventListener("timeupdate", onTimeUpdate);
       video.removeEventListener("waiting", onWaiting);
+      video.removeEventListener("stalled", onWaiting);
+      video.removeEventListener("pause", onPause);
       video.removeEventListener("error", onNativeError);
       if (hlsRef.current) {
         hlsRef.current.destroy();
@@ -336,8 +377,17 @@ export function CctvLivePlayer({
 
       const shouldPause = paused || document.visibilityState === "hidden";
       if (shouldPause) {
+        if (waitingTimerRef.current !== null) {
+          window.clearTimeout(waitingTimerRef.current);
+          waitingTimerRef.current = null;
+        }
         hls?.stopLoad();
         video.pause();
+        setConnState((prev) =>
+          prev === "live" || prev === "connecting" || prev === "reconnecting"
+            ? "idle"
+            : prev,
+        );
       } else {
         hls?.startLoad(-1);
         video.play().catch(() => {});

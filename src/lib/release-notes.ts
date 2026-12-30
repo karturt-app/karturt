@@ -34,11 +34,15 @@ export const RELEASE_NOTES: readonly ReleaseNoteEntry[] = [
       },
       {
         tag: "Baru",
-        text: "Halaman CCTV menyatu langsung (live stream HLS native) dengan data kamera CCTV Perumnas 2, dilengkapi layar penuh, simpan foto tangkapan layar, dan tombol Admin CCTV khusus pengurus.",
+        text: "Halaman CCTV menyatu langsung (live stream HLS native) dengan cek status tunnel otomatis, layar penuh 100%, simpan foto tangkapan layar, Laporan Warga otomatis sesuai akun login, dan tombol Admin CCTV khusus pengurus.",
       },
       {
         tag: "Baru",
-        text: "Halaman UMKM & Lapak Warga: warga bisa membuka toko sendiri, mengunggah foto produk (kompresi otomatis), mengatur harga & status buka/tutup, dan terima pesanan langsung lewat WhatsApp.",
+        text: "Notifikasi Push HP (PWA) untuk Android dan iPhone: info pengumuman RT, status verifikasi/penolakan transfer iuran, dan laporan warga baru langsung muncul di layar HP walau aplikasi ditutup.",
+      },
+      {
+        tag: "Baru",
+        text: "Folder Dokumen & Laporan RT (Idul Adha, Agustusan, dan arsip kegiatan lain) dengan jumlah file otomatis, serta halaman UMKM & Lapak Warga untuk jualan tetangga via WhatsApp.",
       },
       {
         tag: "Baru",

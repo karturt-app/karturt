@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft, Settings } from "lucide-react";
 import { Brand } from "@/components/brand";
+import { PortalPushBell } from "@/components/portal-push-bell";
 import { SignOutButton } from "@/components/sign-out-button";
 import { ThemeToggle } from "@/components/theme-toggle";
 import type { AppRole } from "@/lib/auth/permissions";
@@ -22,6 +23,7 @@ export function PortalPageHeader({
         <Brand compact />
         <div className="topbar-actions">
           <ThemeToggle />
+          <PortalPushBell />
           <details className="account-tools">
             <summary aria-label="Pengaturan akun" title="Pengaturan akun">
               <Settings size={16} aria-hidden="true" />

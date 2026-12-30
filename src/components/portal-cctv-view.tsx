@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   AlertTriangle,
@@ -13,12 +13,19 @@ import {
   MapPin,
   Maximize2,
   MessageSquareWarning,
+  Minimize2,
   RefreshCw,
   Settings,
   Shield,
   X,
 } from "lucide-react";
-import { CctvLivePlayer } from "@/components/cctv-live-player";
+import { CctvLivePlayer, type CctvConnectionState } from "@/components/cctv-live-player";
+import {
+  filterVisibleCameras,
+  pruneStaleLiveStates,
+  resolveCameraUiStatus,
+  summarizeAreaCameras,
+} from "@/lib/cctv/camera-status";
 import type { LiveCctvCamera, LiveCctvFeedResponse } from "@/lib/cctv/types";
 import { readAutoLivePref, writeAutoLivePref } from "@/lib/cctv/hls-utils";
 import { isSafeHttpUrl } from "@/lib/portal/format";
@@ -45,13 +52,23 @@ export function PortalCctvView({
   isOfficial = false,
 }: PortalCctvViewProps) {
   const [cameras, setCameras] = useState<LiveCctvCamera[]>([]);
+  const [upstreamOk, setUpstreamOk] = useState<boolean>(true);
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [selectedArea, setSelectedArea] = useState<string>("all");
-  const [onlyOnline, setOnlyOnline] = useState<boolean>(false);
+  const [onlyAvailable, setOnlyAvailable] = useState<boolean>(false);
   const [autoLive, setAutoLive] = useState<boolean>(false);
   const [fullscreenCameraId, setFullscreenCameraId] = useState<string | null>(null);
+  const [isNativeFullscreen, setIsNativeFullscreen] = useState<boolean>(false);
+  const [liveStates, setLiveStates] = useState<Record<string, CctvConnectionState>>({});
+  const nativeFsEnteredRef = useRef<boolean>(false);
+  const prevCamerasRef = useRef<LiveCctvCamera[]>([]);
+  const fullscreenCameraIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    fullscreenCameraIdRef.current = fullscreenCameraId;
+  }, [fullscreenCameraId]);
 
   const sourceUrl = isSafeHttpUrl(settings.cctvUrl)
     ? settings.cctvUrl
@@ -80,16 +97,35 @@ export function PortalCctvView({
     return payload as LiveCctvFeedResponse;
   }, []);
 
+  const resetCardStateAfterFullscreen = useCallback(
+    (closingId: string | null) => {
+      if (!closingId || autoLive) return;
+      setLiveStates((prev) => {
+        const current = prev[closingId];
+        if (!current || current === "error" || current === "offline" || current === "rtsp-unsupported") {
+          return prev;
+        }
+        return { ...prev, [closingId]: "idle" };
+      });
+    },
+    [autoLive],
+  );
+
   const handleManualRefresh = useCallback(async () => {
     setRefreshing(true);
     setErrorMessage(null);
     try {
       const feed = await fetchCameraFeed();
-      setCameras(Array.isArray(feed.cameras) ? feed.cameras : []);
+      const nextCameras = Array.isArray(feed.cameras) ? feed.cameras : [];
+      setUpstreamOk(Boolean(feed.upstreamOk));
+      setLiveStates((prev) => pruneStaleLiveStates(prev, prevCamerasRef.current, nextCameras));
+      prevCamerasRef.current = nextCameras;
+      setCameras(nextCameras);
       if (!feed.upstreamOk && feed.message) {
         setErrorMessage(feed.message);
       }
     } catch (err) {
+      setUpstreamOk(false);
       setErrorMessage(
         err instanceof Error
           ? err.message
@@ -107,8 +143,11 @@ export function PortalCctvView({
     fetchCameraFeed()
       .then((feed) => {
         if (!active) return;
+        const nextCameras = Array.isArray(feed.cameras) ? feed.cameras : [];
         setAutoLive(savedAutoLive);
-        setCameras(Array.isArray(feed.cameras) ? feed.cameras : []);
+        setUpstreamOk(Boolean(feed.upstreamOk));
+        prevCamerasRef.current = nextCameras;
+        setCameras(nextCameras);
         if (!feed.upstreamOk && feed.message) {
           setErrorMessage(feed.message);
         }
@@ -116,6 +155,7 @@ export function PortalCctvView({
       .catch((err: unknown) => {
         if (!active) return;
         setAutoLive(savedAutoLive);
+        setUpstreamOk(false);
         setErrorMessage(
           err instanceof Error
             ? err.message
@@ -139,26 +179,114 @@ export function PortalCctvView({
     return Array.from(set);
   }, [cameras]);
 
-  const onlineCount = useMemo(
-    () => cameras.filter((cam) => cam.status === "online" && (cam.subStreamUrl || cam.streamUrl)).length,
-    [cameras],
+  const handleCameraConnectionChange = useCallback(
+    (cameraId: string, state: CctvConnectionState) => {
+      setLiveStates((prev) => (prev[cameraId] === state ? prev : { ...prev, [cameraId]: state }));
+    },
+    [],
   );
 
-  const filteredCameras = useMemo(() => {
-    return cameras.filter((cam) => {
-      if (selectedArea !== "all" && cam.area !== selectedArea) return false;
-      if (onlyOnline && (cam.status !== "online" || (!cam.subStreamUrl && !cam.streamUrl))) {
-        return false;
+  const handleEnterFullscreen = useCallback((cameraId: string) => {
+    setFullscreenCameraId(cameraId);
+    if (typeof document !== "undefined") {
+      const rootEl = document.documentElement as HTMLElement & {
+        webkitRequestFullscreen?: () => Promise<void> | void;
+      };
+      const req = rootEl.requestFullscreen ?? rootEl.webkitRequestFullscreen;
+      if (typeof req === "function" && !document.fullscreenElement) {
+        try {
+          const result = req.call(rootEl);
+          nativeFsEnteredRef.current = true;
+          if (result && typeof (result as Promise<void>).catch === "function") {
+            (result as Promise<void>).catch(() => {
+              nativeFsEnteredRef.current = false;
+            });
+          }
+        } catch {
+          nativeFsEnteredRef.current = false;
+        }
       }
-      return true;
-    });
-  }, [cameras, onlyOnline, selectedArea]);
+      try {
+        const orientation = screen.orientation as ScreenOrientation & {
+          lock?: (mode: string) => Promise<void>;
+        };
+        if (orientation && typeof orientation.lock === "function" && window.innerWidth <= 900) {
+          orientation.lock("landscape").catch(() => {});
+        }
+      } catch {
+        // Orientation lock is optional on mobile browsers.
+      }
+    }
+  }, []);
 
+  const handleExitFullscreen = useCallback(() => {
+    const closingId = fullscreenCameraIdRef.current;
+    setFullscreenCameraId(null);
+    resetCardStateAfterFullscreen(closingId);
+    nativeFsEnteredRef.current = false;
+    if (typeof document !== "undefined" && document.fullscreenElement) {
+      const doc = document as Document & { webkitExitFullscreen?: () => Promise<void> | void };
+      try {
+        const exitFn = doc.exitFullscreen ?? doc.webkitExitFullscreen;
+        if (typeof exitFn === "function") {
+          const result = exitFn.call(doc);
+          if (result && typeof (result as Promise<void>).catch === "function") {
+            (result as Promise<void>).catch(() => {});
+          }
+        }
+      } catch {
+        // Ignore exit errors.
+      }
+    }
+    try {
+      screen.orientation?.unlock?.();
+    } catch {
+      // Ignore unlock errors.
+    }
+  }, [resetCardStateAfterFullscreen]);
+
+  const handleToggleNativeFullscreen = useCallback(() => {
+    if (typeof document === "undefined") return;
+    if (document.fullscreenElement) {
+      document.exitFullscreen?.().catch(() => {});
+    } else {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    }
+  }, []);
+
+  useEffect(() => {
+    function onFsChange() {
+      const active = Boolean(document.fullscreenElement);
+      setIsNativeFullscreen(active);
+      if (!active && nativeFsEnteredRef.current) {
+        const closingId = fullscreenCameraIdRef.current;
+        nativeFsEnteredRef.current = false;
+        setFullscreenCameraId(null);
+        resetCardStateAfterFullscreen(closingId);
+      }
+    }
+    document.addEventListener("fullscreenchange", onFsChange);
+    return () => document.removeEventListener("fullscreenchange", onFsChange);
+  }, [resetCardStateAfterFullscreen]);
+
+  const areaSummary = useMemo(
+    () => summarizeAreaCameras(cameras, liveStates, selectedArea),
+    [cameras, liveStates, selectedArea],
+  );
+
+  const filteredCameras = useMemo(
+    () => filterVisibleCameras(cameras, liveStates, selectedArea, onlyAvailable),
+    [cameras, liveStates, selectedArea, onlyAvailable],
+  );
+
+  const fullscreenCamera = useMemo(
+    () => cameras.find((cam) => cam.id === fullscreenCameraId) ?? null,
+    [cameras, fullscreenCameraId],
+  );
   const fullscreenIndex = useMemo(
     () => filteredCameras.findIndex((cam) => cam.id === fullscreenCameraId),
     [filteredCameras, fullscreenCameraId],
   );
-  const fullscreenCamera = fullscreenIndex >= 0 ? filteredCameras[fullscreenIndex] : null;
 
   useEffect(() => {
     if (!fullscreenCamera) return;
@@ -167,12 +295,12 @@ export function PortalCctvView({
 
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
-        setFullscreenCameraId(null);
-      } else if (event.key === "ArrowLeft" && filteredCameras.length > 1) {
+        handleExitFullscreen();
+      } else if (event.key === "ArrowLeft" && filteredCameras.length > 1 && fullscreenIndex >= 0) {
         const prevIdx =
           (fullscreenIndex - 1 + filteredCameras.length) % filteredCameras.length;
         setFullscreenCameraId(filteredCameras[prevIdx]?.id ?? null);
-      } else if (event.key === "ArrowRight" && filteredCameras.length > 1) {
+      } else if (event.key === "ArrowRight" && filteredCameras.length > 1 && fullscreenIndex >= 0) {
         const nextIdx = (fullscreenIndex + 1) % filteredCameras.length;
         setFullscreenCameraId(filteredCameras[nextIdx]?.id ?? null);
       }
@@ -183,7 +311,7 @@ export function PortalCctvView({
       document.body.style.overflow = prevOverflow;
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [filteredCameras, fullscreenCamera, fullscreenIndex]);
+  }, [filteredCameras, fullscreenCamera, fullscreenIndex, handleExitFullscreen]);
 
   function handleToggleAutoLive() {
     setAutoLive((prev) => {
@@ -206,10 +334,15 @@ export function PortalCctvView({
             {settings.cctvNote ||
               "Tonton siaran kamera lingkungan langsung dari Portal RT.05. Ketuk Putar Live di kamera yang ingin dilihat."}
           </p>
-          {!loading && cameras.length > 0 && (
-            <p className="portal-module-meta">
-              {onlineCount} dari {cameras.length} titik kamera aktif sekarang
-            </p>
+          {!loading && (
+            !upstreamOk && cameras.length === 0 ? (
+              <p className="portal-module-meta">Status belum bisa diperiksa</p>
+            ) : cameras.length > 0 ? (
+              <p className="portal-module-meta">
+                {areaSummary.availableCount} dari {areaSummary.totalCount} tersedia ·{" "}
+                {areaSummary.playingCount} sedang ditonton
+              </p>
+            ) : null
           )}
         </div>
 
@@ -290,10 +423,10 @@ export function PortalCctvView({
             <label className="cctv-native-switch">
               <input
                 type="checkbox"
-                checked={onlyOnline}
-                onChange={(event) => setOnlyOnline(event.target.checked)}
+                checked={onlyAvailable}
+                onChange={(event) => setOnlyAvailable(event.target.checked)}
               />
-              <span>Hanya yang aktif</span>
+              <span>Hanya yang tersedia</span>
             </label>
             <label className="cctv-native-switch">
               <input
@@ -332,8 +465,10 @@ export function PortalCctvView({
       ) : filteredCameras.length > 0 ? (
         <div className="cctv-native-grid">
           {filteredCameras.map((camera) => {
-            const isOnline =
-              camera.status === "online" && Boolean(camera.subStreamUrl || camera.streamUrl);
+            const playerState = liveStates[camera.id];
+            const badgeInfo = resolveCameraUiStatus(camera, playerState);
+            const canExpand = Boolean(camera.subStreamUrl || camera.streamUrl) && camera.status !== "offline";
+
             return (
               <article key={camera.id} className="cctv-native-card">
                 <CctvLivePlayer
@@ -341,7 +476,10 @@ export function PortalCctvView({
                   preferredQuality="sub"
                   autoStart={autoLive}
                   paused={fullscreenCameraId === camera.id}
-                  onExpand={() => setFullscreenCameraId(camera.id)}
+                  onExpand={() => handleEnterFullscreen(camera.id)}
+                  onConnectionChange={(state) =>
+                    handleCameraConnectionChange(camera.id, state)
+                  }
                   showSnapshotButton
                 />
                 <div className="cctv-native-card-body">
@@ -355,29 +493,17 @@ export function PortalCctvView({
                         </span>
                       </p>
                     </div>
-                    <span
-                      className={`portal-badge ${
-                        isOnline
-                          ? "is-online"
-                          : camera.status === "warning"
-                            ? "is-maintenance"
-                            : ""
-                      }`}
-                    >
-                      {isOnline
-                        ? "Online"
-                        : camera.status === "warning"
-                          ? "Gangguan"
-                          : "Offline"}
+                    <span className={`portal-badge ${badgeInfo.className}`}>
+                      {badgeInfo.label}
                     </span>
                   </div>
 
-                  {isOnline && (
+                  {canExpand && (
                     <div className="cctv-native-card-footer">
                       <button
                         type="button"
                         className="button button--secondary portal-inline-btn"
-                        onClick={() => setFullscreenCameraId(camera.id)}
+                        onClick={() => handleEnterFullscreen(camera.id)}
                       >
                         <Maximize2 size={15} aria-hidden="true" />
                         <span>Layar penuh</span>
@@ -397,12 +523,16 @@ export function PortalCctvView({
           <h2>
             {cameras.length > 0
               ? "Tidak ada kamera di filter ini"
-              : "Belum ada kamera yang terhubung"}
+              : !upstreamOk
+                ? "Status kamera belum bisa diperiksa"
+                : "Belum ada kamera yang terhubung"}
           </h2>
           <p>
             {cameras.length > 0
-              ? "Coba matikan filter Hanya yang aktif atau pilih area Semua."
-              : "Pastikan server CCTV aktif atau cek pengaturannya lewat tombol Admin CCTV."}
+              ? "Coba matikan filter Hanya yang tersedia atau pilih area Semua."
+              : !upstreamOk
+                ? "Koneksi ke server CCTV sedang terganggu. Tekan Segarkan untuk mencoba lagi."
+                : "Pastikan server CCTV aktif atau cek pengaturannya lewat tombol Admin CCTV."}
           </p>
           {cameras.length > 0 && (
             <button
@@ -410,7 +540,7 @@ export function PortalCctvView({
               className="button button--secondary portal-action-btn"
               onClick={() => {
                 setSelectedArea("all");
-                setOnlyOnline(false);
+                setOnlyAvailable(false);
               }}
             >
               Tampilkan semua kamera
@@ -419,16 +549,13 @@ export function PortalCctvView({
         </div>
       )}
 
-      {/* Fullscreen Native Modal Viewer */}
+      {/* True Fullscreen Native Viewer */}
       {fullscreenCamera &&
         typeof document !== "undefined" &&
         createPortal(
           <div
             className="cctv-fullscreen-backdrop"
             role="presentation"
-            onClick={(event) => {
-              if (event.target === event.currentTarget) setFullscreenCameraId(null);
-            }}
           >
             <section
               className="cctv-fullscreen-modal"
@@ -437,18 +564,18 @@ export function PortalCctvView({
               aria-labelledby="cctv-fullscreen-title"
             >
               <header className="cctv-fullscreen-head">
-                <div>
+                <div className="cctv-fullscreen-title-wrap">
                   <h2 id="cctv-fullscreen-title">{fullscreenCamera.name}</h2>
                   <p>
                     {fullscreenCamera.location} · {fullscreenCamera.area}
                   </p>
                 </div>
                 <div className="cctv-fullscreen-actions">
-                  {filteredCameras.length > 1 && (
+                  {filteredCameras.length > 1 && fullscreenIndex >= 0 && (
                     <>
                       <button
                         type="button"
-                        className="portal-modal-close"
+                        className="cctv-fs-icon-btn"
                         aria-label="Kamera sebelumnya"
                         onClick={() => {
                           const prevIdx =
@@ -461,7 +588,7 @@ export function PortalCctvView({
                       </button>
                       <button
                         type="button"
-                        className="portal-modal-close"
+                        className="cctv-fs-icon-btn"
                         aria-label="Kamera berikutnya"
                         onClick={() => {
                           const nextIdx = (fullscreenIndex + 1) % filteredCameras.length;
@@ -474,11 +601,25 @@ export function PortalCctvView({
                   )}
                   <button
                     type="button"
-                    className="portal-modal-close"
+                    className="cctv-fs-icon-btn"
+                    aria-label={isNativeFullscreen ? "Perkecil dari layar penuh OS" : "Penuhi seluruh layar"}
+                    title={isNativeFullscreen ? "Keluar layar penuh OS" : "Penuhi seluruh layar"}
+                    onClick={handleToggleNativeFullscreen}
+                  >
+                    {isNativeFullscreen ? (
+                      <Minimize2 size={17} aria-hidden="true" />
+                    ) : (
+                      <Maximize2 size={17} aria-hidden="true" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className="cctv-fs-icon-btn cctv-fs-close-btn"
                     aria-label="Tutup layar penuh"
-                    onClick={() => setFullscreenCameraId(null)}
+                    onClick={handleExitFullscreen}
                   >
                     <X size={18} aria-hidden="true" />
+                    <span>Tutup</span>
                   </button>
                 </div>
               </header>
@@ -490,6 +631,11 @@ export function PortalCctvView({
                   preferredQuality="main"
                   allowQualityToggle
                   autoStart
+                  onConnectionChange={(state) => {
+                    if (state === "error" || state === "offline" || state === "rtsp-unsupported") {
+                      handleCameraConnectionChange(fullscreenCamera.id, state);
+                    }
+                  }}
                   showSnapshotButton
                 />
               </div>

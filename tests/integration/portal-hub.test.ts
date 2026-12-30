@@ -83,7 +83,7 @@ describe("Portal RT.05 Hub domain & visibility", () => {
     const initialPublic = await getPublicPortalSnapshot(appDb);
     expect(initialPublic).toEqual({
       portalTitle: "Portal RT.05",
-      portalSubtitle: "Cek iuran bulanan, pantau CCTV lingkungan, baca pengumuman, dan hubungi pengurus dari satu halaman.",
+      portalSubtitle: "Cek iuran bulanan, pantau CCTV, dan informasi seputar RT",
       runningText: null,
       runningTextEnabled: true,
       announcements: [],
@@ -96,7 +96,7 @@ describe("Portal RT.05 Hub domain & visibility", () => {
       settings: {
         rtUnitId,
         portalTitle: "Portal RT.05",
-        portalSubtitle: "Cek iuran bulanan, pantau CCTV lingkungan, baca pengumuman, dan hubungi pengurus dari satu halaman.",
+        portalSubtitle: "Cek iuran bulanan, pantau CCTV, dan informasi seputar RT",
         runningText: null,
         runningTextEnabled: true,
         cctvUrl: "https://cctv-perumnas2.pages.dev",
@@ -285,12 +285,14 @@ describe("Portal RT.05 Hub domain & visibility", () => {
       title: "Formulir Pengantar RT",
       description: "Panduan pengajuan surat pengantar domisili dan KTP.",
       url: "https://sekawandigital.my.id/pengantar",
+      folderName: "Agustusan",
       category: "layanan",
       iconKey: "file-text",
       openMode: "new_tab",
       isPublic: true,
       sortOrder: 1,
     });
+    expect(publicLink.folderName).toBe("Agustusan");
     const internalLink = await createPortalLink(appDb, chairman, {
       title: "Arsip Notulen Rapat Warga",
       description: "Dokumen internal hasil rapat bulanan RT.05.",

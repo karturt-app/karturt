@@ -825,7 +825,7 @@ export const portalSettings = pgTable("portal_settings", {
   id: uuid("id").primaryKey().defaultRandom(),
   rtUnitId: uuid("rt_unit_id").notNull().references(() => rtUnits.id, { onDelete: "restrict" }),
   portalTitle: varchar("portal_title", { length: 120 }).notNull().default("Portal RT.05"),
-  portalSubtitle: varchar("portal_subtitle", { length: 240 }).notNull().default("Satu pintu layanan iuran, CCTV, pengumuman, dan informasi warga RT.05."),
+  portalSubtitle: varchar("portal_subtitle", { length: 240 }).notNull().default("Cek iuran bulanan, pantau CCTV, dan informasi seputar RT"),
   runningText: varchar("running_text", { length: 300 }),
   runningTextEnabled: boolean("running_text_enabled").notNull().default(true),
   cctvUrl: text("cctv_url"),
@@ -888,6 +888,7 @@ export const portalLinks = pgTable("portal_links", {
   title: varchar("title", { length: 120 }).notNull(),
   description: varchar("description", { length: 280 }).notNull(),
   url: text("url").notNull(),
+  folderName: varchar("folder_name", { length: 60 }),
   category: varchar("category", { length: 32 }).notNull().default("layanan"),
   iconKey: varchar("icon_key", { length: 32 }).notNull().default("globe"),
   openMode: varchar("open_mode", { length: 16 }).notNull().default("new_tab"),
@@ -951,6 +952,27 @@ export const umkmProducts = pgTable("umkm_products", {
   check("umkm_products_price_non_negative", sql`${table.price} >= 0`),
 ]);
 
+export const pushSubscriptions = pgTable("push_subscriptions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  rtUnitId: uuid("rt_unit_id").notNull().references(() => rtUnits.id, { onDelete: "restrict" }),
+  appAccountId: uuid("app_account_id").notNull().references(() => appAccounts.id, { onDelete: "cascade" }),
+  householdId: uuid("household_id").references(() => households.id, { onDelete: "set null" }),
+  role: varchar("role", { length: 32 }).notNull(),
+  endpoint: text("endpoint").notNull(),
+  p256dh: text("p256dh").notNull(),
+  auth: text("auth").notNull(),
+  userAgent: varchar("user_agent", { length: 240 }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("push_subscriptions_endpoint_uq").on(table.endpoint),
+  index("push_subscriptions_account_idx").on(table.appAccountId),
+  index("push_subscriptions_rt_role_idx").on(table.rtUnitId, table.role),
+  check("push_subscriptions_endpoint_not_blank", sql`length(trim(${table.endpoint})) > 0`),
+  check("push_subscriptions_p256dh_not_blank", sql`length(trim(${table.p256dh})) > 0`),
+  check("push_subscriptions_auth_not_blank", sql`length(trim(${table.auth})) > 0`),
+]);
+
 export const schema = {
   user: authUser,
   session: authSession,
@@ -988,6 +1010,7 @@ export const schema = {
   portalLinks,
   umkmShops,
   umkmProducts,
+  pushSubscriptions,
 };
 
 export const relationalSchema = {

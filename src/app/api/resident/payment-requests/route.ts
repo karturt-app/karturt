@@ -21,6 +21,7 @@ import {
   getTreasurerWhatsAppNumber,
 } from "@/lib/billing/resident-payment-whatsapp";
 import { getResidentPaymentRequestHistory, InvalidResidentPaymentHistoryCursorError } from "@/lib/billing/resident-payment-request-history";
+import { notifyRolesPush } from "@/lib/push/service";
 
 export const runtime = "nodejs";
 
@@ -74,8 +75,10 @@ export async function POST(request: Request) {
     });
 
     let whatsappUrl: string | null = null;
+    let houseNumberForPush: string | null = null;
     try {
       const profile = await getResidentProfile(database, principal);
+      houseNumberForPush = profile.houseNumber;
       whatsappUrl = await createResidentPaymentWhatsAppLink(database, {
         rtUnitId: principal.rtUnitId!,
         houseNumber: profile.houseNumber,
@@ -84,6 +87,15 @@ export async function POST(request: Request) {
       });
     } catch {
       // The payment request is already committed; a missing contact must not undo it.
+    }
+
+    if (principal.rtUnitId) {
+      await notifyRolesPush(database, principal.rtUnitId, ["treasurer"], {
+        title: "Pengajuan Transfer Iuran Baru",
+        body: `Rumah ${houseNumberForPush ?? "Warga RT.05"} mengajukan konfirmasi transfer (${result.requestCode}).`,
+        url: "/app/iuran",
+        tag: `payment-req-${result.requestCode}`,
+      });
     }
 
     return NextResponse.json({

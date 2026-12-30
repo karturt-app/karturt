@@ -31,9 +31,9 @@ export class PortalForbiddenError extends Error {}
 export class PortalNotFoundError extends Error {}
 export class PortalValidationError extends Error {}
 
-const DEFAULT_PORTAL_TITLE = "Portal RT.05";
-const DEFAULT_PORTAL_SUBTITLE =
-  "Cek iuran bulanan, pantau CCTV lingkungan, baca pengumuman, dan hubungi pengurus dari satu halaman.";
+export const DEFAULT_PORTAL_TITLE = "Portal RT.05";
+export const DEFAULT_PORTAL_SUBTITLE =
+  "Cek iuran bulanan, pantau CCTV, dan informasi seputar RT";
 const DEFAULT_CCTV_LABEL = "CCTV RT.05";
 export const DEFAULT_CCTV_URL = "https://cctv-perumnas2.pages.dev";
 
@@ -152,6 +152,13 @@ export const saveLinkSchema = z
     title: z.string().trim().min(2, "Judul tautan minimal 2 karakter.").max(120),
     description: z.string().trim().min(4, "Deskripsi tautan minimal 4 karakter.").max(280),
     url: requiredSafeUrlSchema,
+    folderName: z
+      .union([z.string().trim().max(60, "Nama folder maksimal 60 karakter."), z.null()])
+      .optional()
+      .transform((value) => {
+        const cleaned = value?.trim() ?? "";
+        return cleaned.length > 0 ? cleaned : null;
+      }),
     category: z.enum(["layanan", "laporan", "keamanan", "komunitas"]).default("layanan"),
     iconKey: z
       .enum(["globe", "file-text", "camera", "calendar", "shield", "folder", "external-link"])
@@ -230,6 +237,7 @@ function mapLink(row: typeof portalLinks.$inferSelect): PortalLinkDto {
     title: row.title,
     description: row.description,
     url: row.url,
+    folderName: row.folderName ?? null,
     category: row.category as PortalLinkCategory,
     iconKey: (row.iconKey as PortalLinkIconKey) ?? "globe",
     openMode: (row.openMode as PortalLinkOpenMode) ?? "new_tab",
@@ -253,13 +261,67 @@ export function normalizeTelHref(rawNumber: string): string | null {
   return `tel:${cleaned}`;
 }
 
-async function resolveDefaultRtUnitId(database: AppDatabase): Promise<string | null> {
+export async function resolveDefaultRtUnitId(database: AppDatabase): Promise<string | null> {
   const [unit] = await database
     .select({ id: rtUnits.id })
     .from(rtUnits)
     .orderBy(asc(rtUnits.createdAt))
     .limit(1);
   return unit?.id ?? null;
+}
+
+export async function loadPublicPortalSettings(database: AppDatabase, rtUnitId: string) {
+  const [row] = await database
+    .select()
+    .from(portalSettings)
+    .where(eq(portalSettings.rtUnitId, rtUnitId))
+    .limit(1);
+  const settings = mapSettings(rtUnitId, row);
+  return {
+    portalTitle: settings.portalTitle,
+    portalSubtitle: settings.portalSubtitle,
+    runningText: settings.runningText,
+    runningTextEnabled: settings.runningTextEnabled,
+  };
+}
+
+export async function loadPublicPortalAnnouncements(
+  database: AppDatabase,
+  rtUnitId: string,
+): Promise<PortalAnnouncementDto[]> {
+  const rows = await database
+    .select()
+    .from(portalAnnouncements)
+    .where(and(eq(portalAnnouncements.rtUnitId, rtUnitId), eq(portalAnnouncements.isPublic, true)))
+    .orderBy(desc(portalAnnouncements.isPinned), desc(portalAnnouncements.createdAt))
+    .limit(6);
+  return rows.map(mapAnnouncement);
+}
+
+export async function loadPublicPortalContacts(
+  database: AppDatabase,
+  rtUnitId: string,
+): Promise<PortalContactDto[]> {
+  const rows = await database
+    .select()
+    .from(portalContacts)
+    .where(and(eq(portalContacts.rtUnitId, rtUnitId), eq(portalContacts.isPublic, true)))
+    .orderBy(asc(portalContacts.sortOrder), asc(portalContacts.name))
+    .limit(8);
+  return rows.map(mapContact);
+}
+
+export async function loadPublicPortalLinks(
+  database: AppDatabase,
+  rtUnitId: string,
+): Promise<PortalLinkDto[]> {
+  const rows = await database
+    .select()
+    .from(portalLinks)
+    .where(and(eq(portalLinks.rtUnitId, rtUnitId), eq(portalLinks.isPublic, true)))
+    .orderBy(asc(portalLinks.sortOrder), asc(portalLinks.title))
+    .limit(50);
+  return rows.map(mapLink);
 }
 
 async function requirePortalManager(database: AppDatabase, principal: Principal): Promise<string> {
@@ -293,37 +355,21 @@ export async function getPublicPortalSnapshot(database: AppDatabase): Promise<Po
     };
   }
 
-  const [settingsRows, announcementRows, contactRows, linkRows] = await Promise.all([
-    database.select().from(portalSettings).where(eq(portalSettings.rtUnitId, rtUnitId)).limit(1),
-    database
-      .select()
-      .from(portalAnnouncements)
-      .where(and(eq(portalAnnouncements.rtUnitId, rtUnitId), eq(portalAnnouncements.isPublic, true)))
-      .orderBy(desc(portalAnnouncements.isPinned), desc(portalAnnouncements.createdAt))
-      .limit(6),
-    database
-      .select()
-      .from(portalContacts)
-      .where(and(eq(portalContacts.rtUnitId, rtUnitId), eq(portalContacts.isPublic, true)))
-      .orderBy(asc(portalContacts.sortOrder), asc(portalContacts.name))
-      .limit(8),
-    database
-      .select()
-      .from(portalLinks)
-      .where(and(eq(portalLinks.rtUnitId, rtUnitId), eq(portalLinks.isPublic, true)))
-      .orderBy(asc(portalLinks.sortOrder), asc(portalLinks.title))
-      .limit(6),
+  const [settings, announcements, contacts, links] = await Promise.all([
+    loadPublicPortalSettings(database, rtUnitId),
+    loadPublicPortalAnnouncements(database, rtUnitId),
+    loadPublicPortalContacts(database, rtUnitId),
+    loadPublicPortalLinks(database, rtUnitId),
   ]);
 
-  const settings = mapSettings(rtUnitId, settingsRows[0]);
   return {
     portalTitle: settings.portalTitle,
     portalSubtitle: settings.portalSubtitle,
     runningText: settings.runningText,
     runningTextEnabled: settings.runningTextEnabled,
-    announcements: announcementRows.map(mapAnnouncement),
-    contacts: contactRows.map(mapContact),
-    links: linkRows.map(mapLink),
+    announcements,
+    contacts,
+    links,
   };
 }
 
@@ -691,6 +737,7 @@ export async function createPortalLink(
         title: data.title,
         description: data.description,
         url: data.url,
+        folderName: data.folderName,
         category: data.category,
         iconKey: data.iconKey,
         openMode: data.openMode,
@@ -734,6 +781,7 @@ export async function updatePortalLink(
         title: data.title,
         description: data.description,
         url: data.url,
+        folderName: data.folderName,
         category: data.category,
         iconKey: data.iconKey,
         openMode: data.openMode,

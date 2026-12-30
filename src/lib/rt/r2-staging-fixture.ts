@@ -96,6 +96,13 @@ export const canonicalR2SyntheticFixtureTableCounts: Readonly<Record<string, num
   waiver_items: 0,
   sheet2_import_batches: 0,
   sheet2_opening_balance_items: 0,
+  portal_settings: 0,
+  portal_announcements: 0,
+  portal_contacts: 0,
+  portal_links: 0,
+  umkm_shops: 0,
+  umkm_products: 0,
+  push_subscriptions: 0,
 };
 const expectedFixtureTableCounts = canonicalR2SyntheticFixtureTableCounts;
 

@@ -9,6 +9,7 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  FolderOpen,
   Globe,
   LoaderCircle,
   Lock,
@@ -28,6 +29,7 @@ import { formatPortalDateTime, getHostnameLabel } from "@/lib/portal/format";
 import {
   ANNOUNCEMENT_CATEGORY_LABELS,
   CONTACT_CATEGORY_LABELS,
+  DEFAULT_LINK_FOLDERS,
   LINK_CATEGORY_LABELS,
   type PortalAnnouncementCategory,
   type PortalAnnouncementDto,
@@ -222,6 +224,7 @@ export function ChairmanPortalAdmin({
   const [annBody, setAnnBody] = useState("");
   const [annIsPinned, setAnnIsPinned] = useState(false);
   const [annIsPublic, setAnnIsPublic] = useState(true);
+  const [annSendPush, setAnnSendPush] = useState(true);
   const [savingAnnouncement, setSavingAnnouncement] = useState(false);
 
   // Tab 3: Contacts
@@ -246,6 +249,7 @@ export function ChairmanPortalAdmin({
   const [linkTitle, setLinkTitle] = useState("");
   const [linkDescription, setLinkDescription] = useState("");
   const [linkUrl, setLinkUrl] = useState("");
+  const [linkFolderName, setLinkFolderName] = useState("Agustusan");
   const [linkCategory, setLinkCategory] =
     useState<PortalLinkCategory>("layanan");
   const [linkIconKey, setLinkIconKey] = useState<PortalLinkIconKey>("globe");
@@ -274,6 +278,7 @@ export function ChairmanPortalAdmin({
     setAnnBody("");
     setAnnIsPinned(false);
     setAnnIsPublic(true);
+    setAnnSendPush(true);
   }
 
   function startEditAnnouncement(item: PortalAnnouncementDto) {
@@ -317,6 +322,7 @@ export function ChairmanPortalAdmin({
     setLinkTitle("");
     setLinkDescription("");
     setLinkUrl("");
+    setLinkFolderName("Agustusan");
     setLinkCategory("layanan");
     setLinkIconKey("globe");
     setLinkOpenMode("new_tab");
@@ -329,6 +335,7 @@ export function ChairmanPortalAdmin({
     setLinkTitle(item.title);
     setLinkDescription(item.description);
     setLinkUrl(item.url);
+    setLinkFolderName(item.folderName ?? "");
     setLinkCategory(item.category);
     setLinkIconKey(item.iconKey);
     setLinkOpenMode(item.openMode);
@@ -419,6 +426,7 @@ export function ChairmanPortalAdmin({
     setSavingAnnouncement(true);
     setFeedback(null);
     try {
+      const isEdit = Boolean(editingAnnouncementId);
       const payload = {
         title: annTitle.trim(),
         body: annBody.trim(),
@@ -426,9 +434,9 @@ export function ChairmanPortalAdmin({
         isPinned: annIsPinned,
         isPublic: annIsPublic,
         eventDate: annEventDate.trim() ? annEventDate.trim() : null,
+        ...(isEdit ? {} : { sendPush: annSendPush }),
       };
 
-      const isEdit = Boolean(editingAnnouncementId);
       const url = isEdit
         ? `/api/chairman/portal/announcements/${editingAnnouncementId}`
         : "/api/chairman/portal/announcements";
@@ -555,6 +563,7 @@ export function ChairmanPortalAdmin({
         title: linkTitle.trim(),
         description: linkDescription.trim(),
         url: linkUrl.trim(),
+        folderName: linkFolderName.trim() ? linkFolderName.trim() : null,
         category: linkCategory,
         iconKey: linkIconKey,
         openMode: linkOpenMode,
@@ -1256,6 +1265,16 @@ export function ChairmanPortalAdmin({
                   />
                   <span>Tampilkan juga di halaman depan publik</span>
                 </label>
+                {!editingAnnouncementId && (
+                  <label className="portal-checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={annSendPush}
+                      onChange={(event) => setAnnSendPush(event.target.checked)}
+                    />
+                    <span>Kirim notifikasi push ke layar HP warga</span>
+                  </label>
+                )}
               </div>
             </div>
 
@@ -1710,6 +1729,27 @@ export function ChairmanPortalAdmin({
               </div>
 
               <div className="portal-field">
+                <label className="field-label" htmlFor="link-folder-input">
+                  Folder Dokumen / Kegiatan
+                </label>
+                <input
+                  id="link-folder-input"
+                  type="text"
+                  list="portal-link-folder-suggestions"
+                  className="form-input"
+                  maxLength={60}
+                  value={linkFolderName}
+                  onChange={(event) => setLinkFolderName(event.target.value)}
+                  placeholder="Pilih atau ketik nama folder (mis. Idul Adha, Agustusan)"
+                />
+                <datalist id="portal-link-folder-suggestions">
+                  {DEFAULT_LINK_FOLDERS.map((folder) => (
+                    <option key={folder.name} value={folder.name} />
+                  ))}
+                </datalist>
+              </div>
+
+              <div className="portal-field">
                 <label className="field-label" htmlFor="link-desc-input">
                   Deskripsi Singkat
                 </label>
@@ -1850,6 +1890,12 @@ export function ChairmanPortalAdmin({
                   <article key={item.id} className="portal-admin-item">
                     <div className="portal-admin-item-body">
                       <div className="portal-card-meta">
+                        {item.folderName && (
+                          <span className="portal-badge is-folder">
+                            <FolderOpen size={12} aria-hidden="true" />
+                            <span>{item.folderName}</span>
+                          </span>
+                        )}
                         <span
                           className={`portal-badge portal-badge--cat-${item.category}`}
                         >

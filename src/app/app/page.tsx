@@ -18,6 +18,7 @@ import {
 import { PaymentNotifications } from "@/components/payment-notifications";
 import { PortalBottomNav } from "@/components/portal-bottom-nav";
 import { PortalPageHeader } from "@/components/portal-page-header";
+import { PortalPushPromptBanner } from "@/components/portal-push-bell";
 import { PortalRunningText } from "@/components/portal-running-text";
 import { SiteFooter } from "@/components/site-footer";
 import { getDb } from "@/db/client";
@@ -82,7 +83,7 @@ export default async function PortalHubPage() {
   const businessDate = jakartaBusinessDate();
   const db = getDb();
 
-  const [portal, profile, treasurerRequests, officialSummary, umkmShops] = await Promise.all([
+  const [portal, profile, treasurerRequests, officialSummary, umkmResult] = await Promise.all([
     getAuthenticatedPortalSnapshot(db, principal),
     principal.role === "resident" ? getResidentProfile(db, principal) : Promise.resolve(null),
     principal.role === "treasurer"
@@ -91,7 +92,9 @@ export default async function PortalHubPage() {
     principal.role === "treasurer" || principal.role === "rt_chairman"
       ? getOfficialDashboardSummary(db, principal, businessDate)
       : Promise.resolve(null),
-    listPublicUmkmShops(db).catch(() => []),
+    listPublicUmkmShops(db)
+      .then((data) => ({ ok: true as const, data }))
+      .catch(() => ({ ok: false as const })),
   ]);
 
   const pendingRequestCount = treasurerRequests?.length ?? 0;
@@ -112,6 +115,8 @@ export default async function PortalHubPage() {
       {(principal.role === "resident" || principal.role === "treasurer") && (
         <PaymentNotifications accountId={principal.appAccountId} role={principal.role} />
       )}
+
+      <PortalPushPromptBanner />
 
       <section className="portal-hub-shell" aria-labelledby="portal-hub-title">
         <header className="portal-hub-hero">
@@ -279,9 +284,9 @@ export default async function PortalHubPage() {
               <span className="portal-tile-icon">
                 <Cctv size={24} aria-hidden="true" />
               </span>
-              <span className={`portal-tile-status${cctvConfigured ? " is-live" : ""}`}>
-                {cctvConfigured ? "Aktif" : "Belum dipasang"}
-              </span>
+              {!cctvConfigured && (
+                <span className="portal-tile-status">Belum dipasang</span>
+              )}
             </div>
             <div className="portal-tile-body">
               <h2>{portal.settings.cctvLabel}</h2>
@@ -289,7 +294,7 @@ export default async function PortalHubPage() {
                 Tonton siaran kamera lingkungan RT.05 secara langsung di dalam portal ini.
               </p>
             </div>
-            <span className="portal-tile-cta">Tonton CCTV</span>
+            <span className="portal-tile-cta">Buka CCTV</span>
           </Link>
 
           <Link className="portal-tile" href="/umkm">
@@ -297,7 +302,9 @@ export default async function PortalHubPage() {
               <span className="portal-tile-icon">
                 <Store size={22} aria-hidden="true" />
               </span>
-              <span className="portal-tile-count">{umkmShops.length} lapak</span>
+              <span className="portal-tile-count">
+                {umkmResult.ok ? `${umkmResult.data.length} lapak` : "Belum bisa dimuat"}
+              </span>
             </div>
             <div className="portal-tile-body">
               <h2>UMKM Warga</h2>
@@ -329,7 +336,7 @@ export default async function PortalHubPage() {
             </div>
             <div className="portal-tile-body">
               <h2>Info &amp; Pengumuman</h2>
-              <p>Kabar terbaru dari pengurus, jadwal ronda, dan agenda kerja bakti.</p>
+              <p>Kabar terbaru dari pengurus, informasi RT, dan agenda kerja bakti.</p>
             </div>
             <span className="portal-tile-cta">Baca pengumuman</span>
           </Link>
@@ -343,7 +350,7 @@ export default async function PortalHubPage() {
             </div>
             <div className="portal-tile-body">
               <h2>Kontak Penting</h2>
-              <p>Telepon atau chat WhatsApp pengurus, pos kamling, dan nomor darurat.</p>
+              <p>Telepon atau chat WhatsApp pengurus dan nomor layanan darurat.</p>
             </div>
             <span className="portal-tile-cta">Lihat daftar nomor</span>
           </Link>
@@ -353,24 +360,29 @@ export default async function PortalHubPage() {
               <span className="portal-tile-icon">
                 <Grid2x2 size={22} aria-hidden="true" />
               </span>
-              <span className="portal-tile-count">{portal.counts.links} tautan</span>
+              <span className="portal-tile-count">{portal.counts.links} file</span>
             </div>
             <div className="portal-tile-body">
-              <h2>Aplikasi &amp; Tautan Lain</h2>
-              <p>Kumpulan web dan dokumen warga lainnya, seperti LPJ Agustusan.</p>
+              <h2>Folder Laporan &amp; Arsip</h2>
+              <p>Folder dokumen kegiatan RT seperti Idul Adha dan Agustusan.</p>
             </div>
-            <span className="portal-tile-cta">Buka daftar tautan</span>
+            <span className="portal-tile-cta">Buka folder arsip</span>
           </Link>
 
           {principal.role === "resident" && (
-            <div className="portal-hub-hero-actions">
-              <Link className="button button--primary" href="/app/iuran">
-                Kartu Iuran Saya <ArrowRight size={15} aria-hidden="true" />
-              </Link>
-              <Link className="button button--secondary" href="/app/umkm-saya">
-                <Store size={16} aria-hidden="true" /> Kelola Lapak Saya
-              </Link>
-            </div>
+            <Link className="portal-tile" href="/app/umkm-saya">
+              <div className="portal-tile-head">
+                <span className="portal-tile-icon">
+                  <Store size={22} aria-hidden="true" />
+                </span>
+                <span className="portal-tile-badge">Toko Saya</span>
+              </div>
+              <div className="portal-tile-body">
+                <h2>Kelola Lapak Saya</h2>
+                <p>Buka lapak jualan, tambah produk + foto, dan atur nomor WhatsApp pesanan.</p>
+              </div>
+              <span className="portal-tile-cta">Kelola lapak</span>
+            </Link>
           )}
 
           {principal.role === "rt_chairman" && (

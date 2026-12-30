@@ -3952,6 +3952,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "folder_name": {
+          "name": "folder_name",
+          "type": "varchar(60)",
+          "primaryKey": false,
+          "notNull": false
+        },
         "category": {
           "name": "category",
           "type": "varchar(32)",
@@ -4102,7 +4108,7 @@
           "type": "varchar(240)",
           "primaryKey": false,
           "notNull": true,
-          "default": "'Satu pintu layanan iuran, CCTV, pengumuman, dan informasi warga RT.05.'"
+          "default": "'Cek iuran bulanan, pantau CCTV, dan informasi seputar RT'"
         },
         "running_text": {
           "name": "running_text",
@@ -5536,6 +5542,193 @@
         "waiver_items_amount_positive": {
           "name": "waiver_items_amount_positive",
           "value": "\"waiver_items\".\"amount\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.push_subscriptions": {
+      "name": "push_subscriptions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "rt_unit_id": {
+          "name": "rt_unit_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "app_account_id": {
+          "name": "app_account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "household_id": {
+          "name": "household_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "role": {
+          "name": "role",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "endpoint": {
+          "name": "endpoint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "p256dh": {
+          "name": "p256dh",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "auth": {
+          "name": "auth",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_agent": {
+          "name": "user_agent",
+          "type": "varchar(240)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "push_subscriptions_endpoint_uq": {
+          "name": "push_subscriptions_endpoint_uq",
+          "columns": [
+            {
+              "expression": "endpoint",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "push_subscriptions_account_idx": {
+          "name": "push_subscriptions_account_idx",
+          "columns": [
+            {
+              "expression": "app_account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "push_subscriptions_rt_role_idx": {
+          "name": "push_subscriptions_rt_role_idx",
+          "columns": [
+            {
+              "expression": "rt_unit_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "role",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "push_subscriptions_rt_unit_id_rt_units_id_fk": {
+          "name": "push_subscriptions_rt_unit_id_rt_units_id_fk",
+          "tableFrom": "push_subscriptions",
+          "tableTo": "rt_units",
+          "columnsFrom": [
+            "rt_unit_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "push_subscriptions_app_account_id_app_accounts_id_fk": {
+          "name": "push_subscriptions_app_account_id_app_accounts_id_fk",
+          "tableFrom": "push_subscriptions",
+          "tableTo": "app_accounts",
+          "columnsFrom": [
+            "app_account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "push_subscriptions_household_id_households_id_fk": {
+          "name": "push_subscriptions_household_id_households_id_fk",
+          "tableFrom": "push_subscriptions",
+          "tableTo": "households",
+          "columnsFrom": [
+            "household_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "push_subscriptions_endpoint_not_blank": {
+          "name": "push_subscriptions_endpoint_not_blank",
+          "value": "length(trim(\"push_subscriptions\".\"endpoint\")) > 0"
+        },
+        "push_subscriptions_p256dh_not_blank": {
+          "name": "push_subscriptions_p256dh_not_blank",
+          "value": "length(trim(\"push_subscriptions\".\"p256dh\")) > 0"
+        },
+        "push_subscriptions_auth_not_blank": {
+          "name": "push_subscriptions_auth_not_blank",
+          "value": "length(trim(\"push_subscriptions\".\"auth\")) > 0"
         }
       },
       "isRLSEnabled": false

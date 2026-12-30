@@ -10,6 +10,7 @@ import {
   ExternalLink,
   ImageIcon,
   LoaderCircle,
+  Lock,
   MapPin,
   MessageSquareWarning,
   RefreshCw,
@@ -36,8 +37,7 @@ interface CitizenReportItem {
 }
 
 interface PortalReportsViewProps {
-  defaultReporterName: string;
-  defaultLocation: string;
+  lockedReporterName: string;
   initialCameraId?: string | null;
   cctvBaseUrl: string;
   isOfficial: boolean;
@@ -50,8 +50,7 @@ const STATUS_LABELS: Record<CitizenReportItem["status"], string> = {
 };
 
 export function PortalReportsView({
-  defaultReporterName,
-  defaultLocation,
+  lockedReporterName,
   initialCameraId = null,
   cctvBaseUrl,
   isOfficial,
@@ -64,8 +63,8 @@ export function PortalReportsView({
   const [statusFilter, setStatusFilter] = useState<"all" | CitizenReportItem["status"]>("all");
 
   // Form state
-  const [reporter, setReporter] = useState(defaultReporterName);
-  const [location, setLocation] = useState(defaultLocation);
+  const reporter = lockedReporterName;
+  const [location, setLocation] = useState("");
   const [cameraId, setCameraId] = useState(initialCameraId ?? "");
   const [description, setDescription] = useState("");
   const [photoData, setPhotoData] = useState<string | null>(null);
@@ -213,6 +212,7 @@ export function PortalReportsView({
         }
       }
 
+      setLocation("");
       setDescription("");
       setPhotoData(null);
       setPhotoInfo(null);
@@ -335,17 +335,20 @@ export function PortalReportsView({
 
         <div className="portal-form-grid portal-form-grid--two">
           <div className="portal-field">
-            <label htmlFor="lapor-reporter">Nama pelapor</label>
+            <label htmlFor="lapor-reporter" className="lapor-locked-label">
+              <span>Pelapor (akun login)</span>
+              <span className="lapor-locked-tag">
+                <Lock size={11} aria-hidden="true" />
+                Otomatis
+              </span>
+            </label>
             <input
               id="lapor-reporter"
               type="text"
-              className="form-input"
-              required
-              minLength={2}
-              maxLength={120}
+              className="form-input form-input--locked"
               value={reporter}
-              onChange={(event) => setReporter(event.target.value)}
-              placeholder="Nama warga / blok rumah"
+              readOnly
+              aria-readonly="true"
             />
           </div>
 
@@ -360,7 +363,7 @@ export function PortalReportsView({
               maxLength={200}
               value={location}
               onChange={(event) => setLocation(event.target.value)}
-              placeholder="Contoh: Depan Blok C / Gazebo Taman 2"
+              placeholder="Tuliskan lokasi"
             />
           </div>
         </div>

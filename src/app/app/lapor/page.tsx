@@ -10,7 +10,7 @@ import {
   MfaEnrollmentRequiredError,
   UnauthenticatedError,
 } from "@/lib/auth/principal";
-import { getResidentProfile } from "@/lib/billing/resident-profile";
+import { resolveLockedReporterLabel } from "@/lib/cctv/reporter";
 import {
   DEFAULT_CCTV_URL,
   getAuthenticatedPortalSnapshot,
@@ -43,9 +43,9 @@ export default async function PortalReportsPage({
   }
 
   const db = getDb();
-  const [snapshot, profile] = await Promise.all([
+  const [snapshot, lockedReporterName] = await Promise.all([
     getAuthenticatedPortalSnapshot(db, principal),
-    principal.role === "resident" ? getResidentProfile(db, principal) : Promise.resolve(null),
+    resolveLockedReporterLabel(db, principal),
   ]);
 
   const resolvedParams = searchParams ? await searchParams : {};
@@ -58,9 +58,6 @@ export default async function PortalReportsPage({
     principal.role === "treasurer" ||
     principal.role === "system_admin";
 
-  const defaultReporterName = profile?.name ?? (principal.role === "rt_chairman" ? "Ketua RT.05" : principal.role === "treasurer" ? "Bendahara RT.05" : "");
-  const defaultLocation = profile ? `Sekitar Rumah ${profile.houseNumber}` : "";
-
   return (
     <main className="page-shell portal-page-shell">
       <PortalPageHeader
@@ -69,8 +66,7 @@ export default async function PortalReportsPage({
         backLabel="Kembali ke Portal RT.05"
       />
       <PortalReportsView
-        defaultReporterName={defaultReporterName}
-        defaultLocation={defaultLocation}
+        lockedReporterName={lockedReporterName}
         initialCameraId={initialCameraId}
         cctvBaseUrl={snapshot.settings.cctvUrl || DEFAULT_CCTV_URL}
         isOfficial={isOfficial}

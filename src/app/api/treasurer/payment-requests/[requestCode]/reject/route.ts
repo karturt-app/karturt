@@ -1,6 +1,8 @@
 import { z } from "zod";
+import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db/client";
+import { paymentRequests } from "@/db/schema";
 import { getCurrentPrincipal, MfaEnrollmentRequiredError, UnauthenticatedError } from "@/lib/auth/principal";
 import { getPublicAppUrl } from "@/lib/env";
 import {
@@ -11,6 +13,7 @@ import {
   PaymentRequestResolutionNotFoundError,
   rejectTreasurerPaymentRequest,
 } from "@/lib/billing/payment-request-resolution";
+import { notifyHouseholdPush } from "@/lib/push/service";
 
 export const runtime = "nodejs";
 
@@ -59,7 +62,34 @@ export async function POST(
       return response({ message: "Alasan penolakan wajib diisi dan maksimal 500 karakter." }, 400);
     }
 
-    const result = await rejectTreasurerPaymentRequest(getDb(), principal, parsedCode.data, parsedBody.data.reason);
+    const database = getDb();
+    const result = await rejectTreasurerPaymentRequest(database, principal, parsedCode.data, parsedBody.data.reason);
+
+    if (principal.rtUnitId) {
+      try {
+        const [reqRow] = await database
+          .select({ householdId: paymentRequests.householdId })
+          .from(paymentRequests)
+          .where(
+            and(
+              eq(paymentRequests.rtUnitId, principal.rtUnitId),
+              eq(paymentRequests.requestCode, result.requestCode),
+            ),
+          )
+          .limit(1);
+        if (reqRow?.householdId) {
+          await notifyHouseholdPush(database, principal.rtUnitId, reqRow.householdId, {
+            title: "Permintaan Iuran Perlu Dicek",
+            body: `Pengajuan ${result.requestCode} ditolak Bendahara. Ketuk untuk lihat alasan dan ajukan ulang.`,
+            url: "/app/iuran",
+            tag: `payment-rejected-${result.requestCode}`,
+          });
+        }
+      } catch {
+        // Rejection is already committed; push failure must never break response.
+      }
+    }
+
     return response({
       requestCode: result.requestCode,
       status: result.status,

@@ -4,35 +4,37 @@ import { redirect } from "next/navigation";
 import {
   CalendarDays,
   Cctv,
-  ExternalLink,
   Megaphone,
   MessageCircle,
   Phone,
+  PhoneCall,
   Pin,
   Store,
   WalletCards,
 } from "lucide-react";
 import { Brand } from "@/components/brand";
+import { PortalLinkFolders } from "@/components/portal-link-folders";
 import { PortalLoginModalHost, PortalLoginTrigger } from "@/components/portal-login-modal";
+import { PortalRetryCard } from "@/components/portal-retry";
 import { PortalRunningText } from "@/components/portal-running-text";
 import { SiteFooter } from "@/components/site-footer";
 import { SessionCheckNotice } from "@/components/session-check-notice";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { getDb } from "@/db/client";
 import { resolveSessionEntry } from "@/lib/auth/session-entry";
 import {
-  getPublicPortalSnapshot,
+  DEFAULT_PUBLIC_SETTINGS,
+  loadDefaultPublicHomeData,
+} from "@/lib/portal/public-load";
+import {
   normalizeTelHref,
   normalizeWhatsAppHref,
 } from "@/lib/portal/service";
 import {
   ANNOUNCEMENT_CATEGORY_LABELS,
   CONTACT_CATEGORY_LABELS,
-  type PortalPublicSnapshot,
 } from "@/lib/portal/types";
 import { formatUmkmRupiah } from "@/lib/umkm/image";
-import { listPublicUmkmShops } from "@/lib/umkm/service";
-import { UMKM_CATEGORY_LABELS, type UmkmShopDto } from "@/lib/umkm/types";
+import { UMKM_CATEGORY_LABELS } from "@/lib/umkm/types";
 
 export const metadata: Metadata = {
   title: "Portal RT.05 · Layanan warga dalam satu pintu",
@@ -56,39 +58,14 @@ function formatDateId(iso: string) {
   }
 }
 
-async function safeLoadPublicPortal(): Promise<PortalPublicSnapshot> {
-  try {
-    return await getPublicPortalSnapshot(getDb());
-  } catch {
-    return {
-      portalTitle: "Portal RT.05",
-      portalSubtitle: "Cek iuran bulanan, pantau CCTV lingkungan, baca pengumuman, dan hubungi pengurus dari satu halaman.",
-      runningText: null,
-      runningTextEnabled: true,
-      announcements: [],
-      contacts: [],
-      links: [],
-    };
-  }
-}
-
-async function safeLoadPublicUmkm(): Promise<UmkmShopDto[]> {
-  try {
-    return await listPublicUmkmShops(getDb());
-  } catch {
-    return [];
-  }
-}
-
 export default async function Home() {
   const sessionEntry = await resolveSessionEntry();
   if (sessionEntry.kind === "redirect") redirect(sessionEntry.destination);
 
-  const [portal, umkmShops] = await Promise.all([
-    safeLoadPublicPortal(),
-    safeLoadPublicUmkm(),
-  ]);
-  const featuredShops = umkmShops.slice(0, 3);
+  const homeData = await loadDefaultPublicHomeData();
+  const heroSettings = homeData.settings.ok ? homeData.settings.data : DEFAULT_PUBLIC_SETTINGS;
+  const featuredShops = homeData.umkm.ok ? homeData.umkm.data.slice(0, 3) : [];
+  const showConsolidatedError = homeData.allSectionsFailed;
 
   return (
     <main className="page-shell home-shell">
@@ -99,15 +76,22 @@ export default async function Home() {
         </div>
       </header>
 
-      <PortalRunningText text={portal.runningText} enabled={portal.runningTextEnabled} />
+      <PortalRunningText text={heroSettings.runningText} enabled={heroSettings.runningTextEnabled} />
 
       {sessionEntry.kind === "unavailable" && <SessionCheckNotice retryHref="/" />}
 
+      {showConsolidatedError && sessionEntry.kind !== "unavailable" && (
+        <PortalRetryCard
+          title="Sebagian data portal belum bisa dimuat"
+          description="Koneksi ke database sedang terganggu. Coba lagi sebentar lagi."
+        />
+      )}
+
       <section className="portal-landing-hero" aria-labelledby="home-title">
         <div className="hero-copy portal-landing-hero-copy">
-          <p className="eyebrow portal-eyebrow">RT.05 RW.02 · Perumnas 2</p>
-          <h1 id="home-title">{portal.portalTitle}</h1>
-          <p className="hero-description">{portal.portalSubtitle}</p>
+          <p className="eyebrow portal-eyebrow">RT.05 RW.04 Jrebeng Wetan</p>
+          <h1 id="home-title">{heroSettings.portalTitle}</h1>
+          <p className="hero-description">{heroSettings.portalSubtitle}</p>
 
           <div className="portal-landing-cta-row">
             <PortalLoginTrigger />
@@ -120,24 +104,28 @@ export default async function Home() {
             Otomatis mengenali akun Warga, Bendahara, atau Ketua RT.
           </p>
 
-          <div className="portal-landing-pillars" aria-label="Menu yang tersedia di Portal RT.05">
-            <span className="portal-pillar-chip">
-              <WalletCards size={15} aria-hidden="true" />
-              Kartu Iuran
-            </span>
-            <span className="portal-pillar-chip">
-              <Cctv size={15} aria-hidden="true" />
-              CCTV Lingkungan
-            </span>
-            <span className="portal-pillar-chip">
-              <Store size={15} aria-hidden="true" />
-              Lapak UMKM
-            </span>
-            <span className="portal-pillar-chip">
-              <Megaphone size={15} aria-hidden="true" />
-              Kabar &amp; Kontak RT
-            </span>
-          </div>
+          <ul className="portal-landing-pillars" aria-label="Menu yang tersedia di Portal RT.05">
+            <li className="portal-pillar-item">
+              <WalletCards size={14} className="portal-pillar-icon" aria-hidden="true" />
+              <span className="portal-pillar-short" aria-hidden="true">Iuran</span>
+              <span className="portal-pillar-full">Kartu Iuran</span>
+            </li>
+            <li className="portal-pillar-item">
+              <Cctv size={14} className="portal-pillar-icon" aria-hidden="true" />
+              <span className="portal-pillar-short" aria-hidden="true">CCTV</span>
+              <span className="portal-pillar-full">CCTV Lingkungan</span>
+            </li>
+            <li className="portal-pillar-item">
+              <Store size={14} className="portal-pillar-icon" aria-hidden="true" />
+              <span className="portal-pillar-short" aria-hidden="true">UMKM</span>
+              <span className="portal-pillar-full">UMKM</span>
+            </li>
+            <li className="portal-pillar-item">
+              <PhoneCall size={14} className="portal-pillar-icon" aria-hidden="true" />
+              <span className="portal-pillar-short" aria-hidden="true">Darurat</span>
+              <span className="portal-pillar-full">Kontak Darurat</span>
+            </li>
+          </ul>
         </div>
       </section>
 
@@ -152,9 +140,16 @@ export default async function Home() {
           <PortalLoginTrigger variant="inline" label="Masuk untuk lihat semua" />
         </div>
 
-        {portal.announcements.length > 0 ? (
+        {!homeData.announcements.ok ? (
+          <PortalRetryCard
+            title="Pengumuman belum bisa dimuat"
+            description="Koneksi sedang terganggu. Pengumuman terbaru akan tampil lagi setelah pulih."
+            showRetry={!showConsolidatedError}
+            role={showConsolidatedError ? "status" : "alert"}
+          />
+        ) : homeData.announcements.data.length > 0 ? (
           <div className="portal-public-announcements">
-            {portal.announcements.map((item) => (
+            {homeData.announcements.data.map((item) => (
               <article
                 key={item.id}
                 className={`portal-announcement-card${item.isPinned ? " is-pinned" : ""}`}
@@ -204,7 +199,14 @@ export default async function Home() {
           </Link>
         </div>
 
-        {featuredShops.length > 0 ? (
+        {!homeData.umkm.ok ? (
+          <PortalRetryCard
+            title="Daftar UMKM belum bisa dimuat"
+            description="Koneksi ke data lapak warga sedang terganggu."
+            showRetry={!showConsolidatedError}
+            role={showConsolidatedError ? "status" : "alert"}
+          />
+        ) : featuredShops.length > 0 ? (
           <div className="umkm-landing-grid">
             {featuredShops.map((shop) => (
               <Link key={shop.id} href={`/umkm/${shop.slug}`} className="umkm-landing-card">
@@ -252,9 +254,16 @@ export default async function Home() {
           </div>
         </div>
 
-        {portal.contacts.length > 0 ? (
+        {!homeData.contacts.ok ? (
+          <PortalRetryCard
+            title="Nomor darurat belum bisa dimuat"
+            description="Koneksi ke daftar kontak sedang terganggu. Untuk darurat, hubungi 112."
+            showRetry={!showConsolidatedError}
+            role={showConsolidatedError ? "status" : "alert"}
+          />
+        ) : homeData.contacts.data.length > 0 ? (
           <div className="portal-contacts-grid">
-            {portal.contacts.map((contact) => {
+            {homeData.contacts.data.map((contact) => {
               const telHref = normalizeTelHref(contact.phone);
               const waHref = contact.whatsapp ? normalizeWhatsAppHref(contact.whatsapp) : null;
               return (
@@ -294,40 +303,31 @@ export default async function Home() {
             <div>
               <strong>Belum ada nomor yang dipasang</strong>
               <p>
-                Ketua RT bisa menambah kontak pengurus, pos kamling, atau nomor darurat dari menu Kelola Portal.
+                Ketua RT bisa menambah kontak pengurus atau nomor darurat dari menu Kelola Portal.
               </p>
             </div>
           </div>
         )}
       </section>
 
-      {portal.links.length > 0 && (
-        <section className="portal-public-band" aria-labelledby="public-links-title">
-          <div className="portal-section-head">
-            <div>
-              <p className="eyebrow portal-eyebrow">Tautan warga</p>
-              <h2 id="public-links-title">Laporan &amp; web RT lainnya</h2>
-            </div>
+      <section className="portal-public-band" aria-labelledby="public-links-title">
+        <div className="portal-section-head">
+          <div>
+            <p className="eyebrow portal-eyebrow">Arsip &amp; dokumen warga</p>
+            <h2 id="public-links-title">Folder Laporan &amp; Kegiatan RT</h2>
           </div>
-          <div className="portal-links-grid">
-            {portal.links.map((item) => (
-              <a
-                key={item.id}
-                className="portal-link-card"
-                href={item.url}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <div className="portal-link-copy">
-                  <strong>{item.title}</strong>
-                  <span>{item.description}</span>
-                </div>
-                <ExternalLink size={17} aria-hidden="true" />
-              </a>
-            ))}
-          </div>
-        </section>
-      )}
+        </div>
+        {!homeData.links.ok ? (
+          <PortalRetryCard
+            title="Folder laporan belum bisa dimuat"
+            description="Arsip dokumen belum dapat diambil karena koneksi terganggu."
+            showRetry={!showConsolidatedError}
+            role={showConsolidatedError ? "status" : "alert"}
+          />
+        ) : (
+          <PortalLinkFolders links={homeData.links.data} />
+        )}
+      </section>
 
       <SiteFooter />
     </main>

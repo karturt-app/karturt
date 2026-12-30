@@ -8,10 +8,12 @@ import {
   UnauthenticatedError,
 } from "@/lib/auth/principal";
 import { getPublicAppUrl } from "@/lib/env";
+import { resolveLockedReporterLabel } from "@/lib/cctv/reporter";
 import {
   DEFAULT_CCTV_URL,
   getAuthenticatedPortalSnapshot,
 } from "@/lib/portal/service";
+import { notifyRolesPush } from "@/lib/push/service";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,7 +35,7 @@ const createReportSchema = z
   .object({
     cameraId: z.string().trim().max(80).nullable().optional(),
     cameraName: z.string().trim().max(120).optional(),
-    reporter: z.string().trim().min(2, "Nama pelapor minimal 2 karakter.").max(120),
+    reporter: z.string().trim().max(120).optional(),
     location: z.string().trim().min(3, "Lokasi kejadian minimal 3 karakter.").max(200),
     description: z.string().trim().min(5, "Keterangan laporan minimal 5 karakter.").max(2000),
     photoData: z
@@ -211,7 +213,10 @@ export async function POST(request: Request) {
     );
   }
 
-  const baseUrl = await resolveCctvBaseUrl(principal);
+  const [baseUrl, lockedReporter] = await Promise.all([
+    resolveCctvBaseUrl(principal),
+    resolveLockedReporterLabel(getDb(), principal),
+  ]);
   const targetUrl = new URL("/api/reports", baseUrl).toString();
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 10000);
@@ -229,7 +234,7 @@ export async function POST(request: Request) {
       body: JSON.stringify({
         cameraId: parsed.data.cameraId ?? null,
         cameraName: parsed.data.cameraName || "Laporan Umum",
-        reporter: parsed.data.reporter,
+        reporter: lockedReporter,
         location: parsed.data.location,
         description: parsed.data.description,
         photoData: parsed.data.photoData ?? null,
@@ -246,6 +251,20 @@ export async function POST(request: Request) {
             "Laporan belum berhasil dikirim. Coba lagi sebentar.",
         },
         { status: upstream.status >= 400 && upstream.status < 500 ? upstream.status : 502, headers: { "cache-control": "no-store" } },
+      );
+    }
+
+    if (principal.rtUnitId) {
+      await notifyRolesPush(
+        getDb(),
+        principal.rtUnitId,
+        ["rt_chairman", "treasurer"],
+        {
+          title: `Laporan Warga Baru (${lockedReporter})`,
+          body: `${parsed.data.location}: ${parsed.data.description}`,
+          url: "/app/lapor",
+          tag: "portal-rt05-lapor",
+        },
       );
     }
 

@@ -11,6 +11,12 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { getTableConfig, type AnyPgTable } from "drizzle-orm/pg-core";
 import { and, eq, getTableName } from "drizzle-orm";
+import {
+  assertOfficialMigrationJournalEntries,
+  officialMigrationCount,
+  officialMigrationHeadTag,
+  officialMigrationTags,
+} from "@/db/migration-chain";
 import type { AppDatabase } from "@/db/client";
 import { appAccounts, payments, relationalSchema, rtUnits, schema } from "@/db/schema";
 import type { Principal } from "@/lib/auth/permissions";
@@ -30,15 +36,6 @@ const cashDate = "2027-03-15";
 const reversalDate = "2027-03-16";
 const migrationDir = resolve(process.cwd(), "drizzle");
 const journalPath = resolve(migrationDir, "meta/_journal.json");
-const migrationTags = [
-  "0000_messy_menace", "0001_classy_ricochet", "0002_monthly_due_period_guard", "0003_due_auth_audit_domain",
-  "0004_phase_5_payment_request", "0005_phase_5_1_payment_request_items_immutable", "0006_phase_6_treasurer_payment_ledger",
-  "0007_phase_7_reject_cancel", "0008_phase_7_1_post_resolution_lifecycle", "0009_phase_8_cash_payment",
-  "0010_phase_9_payment_reversal", "0011_phase_10_waiver", "0012_phase_11_tariff_adjustment", "0013_phase_12_household_management",
-  "0014_handy_genesis", "0015_sheet2_opening_balance_import",
-  "0016_phase_14_household_join_month_tariff", "0017_phase_14_household_fee_rate_source_scope",
-  "0018_0018_household_tariff_recording_correction",
-] as const;
 
 export function assertPostgresMajor18(versionNum: number) {
   if (!Number.isInteger(versionNum) || Math.floor(versionNum / 10_000) !== 18) throw new Error("Disposable recovery requires PostgreSQL major version 18.");
@@ -99,11 +96,9 @@ function workingTreeIsClean() {
 function readOfficialMigrations() {
   const journal = JSON.parse(readFileSync(journalPath, "utf8")) as { entries: Array<{ idx: number; when: number; tag: string }> };
   const migrations = readMigrationFiles({ migrationsFolder: migrationDir });
-  assert.equal(journal.entries.length, 19, "checked-in journal has exactly 19 entries");
-  assert.equal(migrations.length, 19, "Drizzle discovers exactly 19 official migrations");
-  migrationTags.forEach((tag, index) => {
-    assert.equal(journal.entries[index]!.idx, index);
-    assert.equal(journal.entries[index]!.tag, tag, `journal entry ${index} is the official migration ${tag}`);
+  assertOfficialMigrationJournalEntries(journal.entries);
+  assert.equal(migrations.length, officialMigrationCount, `Drizzle discovers exactly ${officialMigrationCount} official migrations`);
+  officialMigrationTags.forEach((tag, index) => {
     assert.equal(migrations[index]!.folderMillis, journal.entries[index]!.when, `${tag} timestamp matches the journal`);
     assert.equal(migrations[index]!.hash.length, 64, `${tag} has a migration SHA-256 hash`);
   });
@@ -113,7 +108,7 @@ async function assertMigrationLedger(pool: Pool, source: ReturnType<typeof readO
   const result = await pool.query<{ id: number; hash: string; created_at: string }>(
     "SELECT id, hash, created_at::text AS created_at FROM drizzle.__drizzle_migrations ORDER BY id",
   );
-  assert.equal(result.rows.length, 19, "migration ledger has exactly 19 entries");
+  assert.equal(result.rows.length, officialMigrationCount, `migration ledger has exactly ${officialMigrationCount} entries`);
   result.rows.forEach((row, index) => {
     assert.equal(Number(row.id), index + 1, `ledger row ${index} sequence matches`);
     assert.equal(row.hash, source.migrations[index]!.hash, `ledger row ${index} SQL hash matches the official file`);
@@ -366,7 +361,7 @@ function writeEvidence(sha: string, postgresVersion: string, passes: PassEvidenc
     workingTreeClean: clean,
     postgresMajor: 18,
     postgresVersion,
-    migrationTags,
+    migrationTags: officialMigrationTags,
     migrationsPerPass: passes.map((pass) => pass.migrationEntries),
     generatedDatabaseDropsAndRebuilds: 1,
     syntheticFixtureCreatedAndReplayedOnBothPasses: passes.every((pass) => pass.fixtureCreated && pass.fixtureIdempotentReplay),
@@ -392,7 +387,7 @@ function writeEvidence(sha: string, postgresVersion: string, passes: PassEvidenc
     `- Result: PASS (${sha})`,
     `- PostgreSQL: ${postgresVersion} (major 18)`,
     `- Checked-out source tree clean: ${clean}.`,
-    "- Official Drizzle migrations 0000–0018: exact journal and schema verified on both builds.",
+    `- Official Drizzle migrations 0000–${officialMigrationHeadTag}: exact journal and schema verified on both builds.`,
     "- Synthetic fixture: freshly generated credentials, idempotent replay, payment/dues accounting, and reversal checks passed on both builds.",
     "- Recovery: the generated database was dropped and recreated, then migrated and reseeded successfully.",
     "- Neon PITR: NOT TESTED.",

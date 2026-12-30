@@ -16,7 +16,7 @@ export function Brand({ compact = false }: { compact?: boolean }) {
         <Link className={`brand${compact ? " brand--compact" : ""}`} href="/" aria-label="Portal RT.05, beranda">
           <span className="brand-copy">
             <span className="brand-name">Portal RT.05</span>
-            {!compact && <span className="brand-caption">Warga RT.05 · Perumnas 2</span>}
+            {!compact && <span className="brand-caption">RT.05 RW.04 · Jrebeng Wetan</span>}
           </span>
         </Link>
         <VersionBadge />
