@@ -156,4 +156,194 @@ CREATE INDEX "push_subscriptions_rt_role_idx" ON "push_subscriptions" USING btre
 CREATE INDEX "umkm_products_shop_order_idx" ON "umkm_products" USING btree ("shop_id","sort_order","created_at");--> statement-breakpoint
 CREATE UNIQUE INDEX "umkm_shops_rt_household_uq" ON "umkm_shops" USING btree ("rt_unit_id","household_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "umkm_shops_rt_slug_uq" ON "umkm_shops" USING btree ("rt_unit_id","slug");--> statement-breakpoint
-CREATE INDEX "umkm_shops_rt_visible_idx" ON "umkm_shops" USING btree ("rt_unit_id","is_hidden_by_chairman","is_open");
+CREATE INDEX "umkm_shops_rt_visible_idx" ON "umkm_shops" USING btree ("rt_unit_id","is_hidden_by_chairman","is_open");--> statement-breakpoint
+INSERT INTO "public"."portal_settings" (
+	"rt_unit_id",
+	"portal_title",
+	"portal_subtitle",
+	"running_text",
+	"running_text_enabled",
+	"cctv_url",
+	"cctv_label",
+	"cctv_note",
+	"cctv_embed_enabled"
+)
+SELECT
+	rt."id",
+	'Portal RT.05',
+	'Cek iuran bulanan, pantau CCTV, dan informasi seputar RT',
+	NULL,
+	true,
+	'https://cctv-perumnas2.pages.dev',
+	'CCTV RT.05',
+	'Tonton siaran kamera lingkungan Perumnas 2 RT.05 langsung dari halaman ini. Ketuk Putar Live di kamera yang ingin dilihat.',
+	false
+FROM (
+	SELECT "id"
+	FROM "public"."rt_units"
+	WHERE upper("code") NOT LIKE '%SYNTH%'
+	  AND upper("code") NOT LIKE '%TEST%'
+	  AND upper("code") NOT LIKE '%OTHER%'
+	  AND upper("name") NOT LIKE '%SYNTHETIC%'
+	  AND upper("name") NOT LIKE '%UNRELATED%'
+	ORDER BY "created_at" ASC
+	LIMIT 1
+) AS rt
+WHERE NOT EXISTS (
+	SELECT 1
+	FROM "public"."portal_settings" AS existing
+	WHERE existing."rt_unit_id" = rt."id"
+);--> statement-breakpoint
+INSERT INTO "public"."portal_announcements" (
+	"rt_unit_id",
+	"title",
+	"body",
+	"category",
+	"is_pinned",
+	"is_public",
+	"event_date"
+)
+SELECT
+	rt."id",
+	seed."title",
+	seed."body",
+	seed."category",
+	seed."is_pinned",
+	seed."is_public",
+	seed."event_date"
+FROM (
+	SELECT "id"
+	FROM "public"."rt_units"
+	WHERE upper("code") NOT LIKE '%SYNTH%'
+	  AND upper("code") NOT LIKE '%TEST%'
+	  AND upper("code") NOT LIKE '%OTHER%'
+	  AND upper("name") NOT LIKE '%SYNTHETIC%'
+	  AND upper("name") NOT LIKE '%UNRELATED%'
+	ORDER BY "created_at" ASC
+	LIMIT 1
+) AS rt
+CROSS JOIN (
+	VALUES
+		(
+			'Selamat Menikmati Hari Libur',
+			'Selamat menikmati libur Natal & Tahun Baru 2027! 🎄✨ Semoga penuh kebahagiaan. Tetap jaga kesehatan di tengah cuaca yang tidak menentu',
+			'umum',
+			true,
+			true,
+			NULL::varchar(40)
+		),
+		(
+			'Rencana Kegiatan Isro'' Mi''roj',
+			'Kegiatan Isro'' Mi''roj Insyaallah akan dilaksanakan tanggal 07 Januari 2027, Undangan akan diedarkan menyusul',
+			'umum',
+			false,
+			true,
+			NULL::varchar(40)
+		)
+) AS seed("title", "body", "category", "is_pinned", "is_public", "event_date")
+WHERE NOT EXISTS (
+	SELECT 1
+	FROM "public"."portal_announcements" AS existing
+	WHERE existing."rt_unit_id" = rt."id"
+);--> statement-breakpoint
+INSERT INTO "public"."portal_contacts" (
+	"rt_unit_id",
+	"name",
+	"role_label",
+	"category",
+	"phone",
+	"whatsapp",
+	"notes",
+	"is_public",
+	"sort_order"
+)
+SELECT
+	rt."id",
+	'Layanan Darurat Nasional',
+	'Ambulans, Damkar & Polisi',
+	'darurat',
+	'112',
+	NULL,
+	'Bebas pulsa 24 jam',
+	true,
+	1
+FROM (
+	SELECT "id"
+	FROM "public"."rt_units"
+	WHERE upper("code") NOT LIKE '%SYNTH%'
+	  AND upper("code") NOT LIKE '%TEST%'
+	  AND upper("code") NOT LIKE '%OTHER%'
+	  AND upper("name") NOT LIKE '%SYNTHETIC%'
+	  AND upper("name") NOT LIKE '%UNRELATED%'
+	ORDER BY "created_at" ASC
+	LIMIT 1
+) AS rt
+WHERE NOT EXISTS (
+	SELECT 1
+	FROM "public"."portal_contacts" AS existing
+	WHERE existing."rt_unit_id" = rt."id"
+);--> statement-breakpoint
+INSERT INTO "public"."portal_links" (
+	"rt_unit_id",
+	"title",
+	"description",
+	"url",
+	"folder_name",
+	"category",
+	"icon_key",
+	"open_mode",
+	"is_public",
+	"sort_order"
+)
+SELECT
+	rt."id",
+	seed."title",
+	seed."description",
+	seed."url",
+	seed."folder_name",
+	seed."category",
+	seed."icon_key",
+	seed."open_mode",
+	seed."is_public",
+	seed."sort_order"
+FROM (
+	SELECT "id"
+	FROM "public"."rt_units"
+	WHERE upper("code") NOT LIKE '%SYNTH%'
+	  AND upper("code") NOT LIKE '%TEST%'
+	  AND upper("code") NOT LIKE '%OTHER%'
+	  AND upper("name") NOT LIKE '%SYNTHETIC%'
+	  AND upper("name") NOT LIKE '%UNRELATED%'
+	ORDER BY "created_at" ASC
+	LIMIT 1
+) AS rt
+CROSS JOIN (
+	VALUES
+		(
+			'LPJ Agustusan RT.05',
+			'Laporan pertanggungjawaban transparan kegiatan peringatan HUT RI warga RT.05.',
+			'https://lpj-agustusan.vercel.app',
+			'Agustusan',
+			'laporan',
+			'file-text',
+			'new_tab',
+			true,
+			1
+		),
+		(
+			'Dokumentasi Agustusan 2026',
+			'Kumpulan Dokumentasi Agustusan 2026',
+			'https://perumnas.tvtclard.workers.dev',
+			'Agustusan',
+			'komunitas',
+			'folder',
+			'new_tab',
+			true,
+			2
+		)
+) AS seed("title", "description", "url", "folder_name", "category", "icon_key", "open_mode", "is_public", "sort_order")
+WHERE NOT EXISTS (
+	SELECT 1
+	FROM "public"."portal_links" AS existing
+	WHERE existing."rt_unit_id" = rt."id"
+);

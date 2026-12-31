@@ -2159,6 +2159,18 @@ button { color: inherit; }
   border-color: #7a5f26;
   color: #f2d183;
 }
+.portal-badge.is-experimental,
+.portal-tile-status.is-experimental {
+  background: #fee4e2;
+  border-color: #f97066;
+  color: #b42318;
+}
+.dark .portal-badge.is-experimental,
+.dark .portal-tile-status.is-experimental {
+  background: #471d1b;
+  border-color: #f04438;
+  color: #fda29b;
+}
 .portal-eyebrow {
   text-transform: none;
   letter-spacing: .015em;
@@ -2441,6 +2453,51 @@ button { color: inherit; }
   font-size: clamp(26px, 4.4vw, 36px);
   letter-spacing: -.035em;
   line-height: 1.1;
+}
+.cctv-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+.cctv-trial-modal {
+  width: min(100%, 460px);
+}
+.cctv-trial-modal-body {
+  display: grid;
+  gap: 14px;
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+.cctv-trial-modal-body p {
+  margin: 0;
+  color: var(--ink);
+}
+.cctv-trial-modal-list {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+.cctv-trial-modal-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 4px;
+}
+.cctv-trial-close-btn {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 12px;
+  flex-shrink: 0;
+}
+.cctv-trial-confirm-btn {
+  min-height: 44px;
+  width: 100%;
 }
 .portal-module-subtitle { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.5; }
 .portal-module-meta { margin: 2px 0 0; color: var(--muted); font-size: 13px; font-weight: 600; }

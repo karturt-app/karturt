@@ -200,8 +200,6 @@ export function useAtmosphere(): AtmosphereSnapshot {
 }
 
 let lastFetchedAt = 0;
-let rainStreak = 0;
-let dryStreak = 0;
 const REFRESH_MS = 10 * 60 * 1000;
 
 /**
@@ -231,7 +229,7 @@ export function useWeatherSync(): void {
         }
         if (!data) {
           const { lat, lon, city, address } = RT05_LOCATION;
-          const openMeteoUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&current=temperature_2m,is_day,precipitation,rain,showers,weather_code,precipitation_probability,wind_speed_10m&models=ecmwf_ifs&timezone=Asia%2FJakarta`;
+          const openMeteoUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&current=temperature_2m,is_day,precipitation,rain,showers,weather_code,precipitation_probability,wind_speed_10m&timezone=Asia%2FJakarta`;
           const directRes = await fetch(openMeteoUrl, { headers: { Accept: "application/json" } });
           if (directRes.ok) {
             const raw = (await directRes.json()) as {
@@ -239,6 +237,8 @@ export function useWeatherSync(): void {
                 temperature_2m?: number;
                 is_day?: number;
                 precipitation?: number;
+                rain?: number;
+                showers?: number;
                 weather_code?: number;
                 precipitation_probability?: number;
                 wind_speed_10m?: number;
@@ -248,7 +248,11 @@ export function useWeatherSync(): void {
             const weatherCode = typeof cur.weather_code === "number" ? cur.weather_code : 0;
             const windSpeedKmh = typeof cur.wind_speed_10m === "number" ? Math.round(cur.wind_speed_10m) : 0;
             const isDay = typeof cur.is_day === "number" ? cur.is_day === 1 : isWibDaytime();
-            const precipitationMm = typeof cur.precipitation === "number" ? cur.precipitation : 0;
+            const precipitationMm = Math.max(
+              typeof cur.precipitation === "number" ? cur.precipitation : 0,
+              typeof cur.rain === "number" ? cur.rain : 0,
+              typeof cur.showers === "number" ? cur.showers : 0,
+            );
             const precipitationProbability =
               typeof cur.precipitation_probability === "number" ? cur.precipitation_probability : null;
             const isRainingRaw = evaluateRainCondition({
@@ -274,23 +278,7 @@ export function useWeatherSync(): void {
         }
         if (!active || !data || !data.atmosphere) return;
 
-        if (data.isRaining) {
-          rainStreak += 1;
-          dryStreak = 0;
-        } else {
-          dryStreak += 1;
-          rainStreak = 0;
-        }
-
-        const currentAtmosphere = ensureClientSnapshot().liveWeather?.atmosphere;
-        let effectiveRain = data.isRaining;
-        if (data.isRaining && currentAtmosphere !== "rain" && rainStreak < 2) {
-          effectiveRain = false;
-        } else if (!data.isRaining && currentAtmosphere === "rain" && dryStreak < 2) {
-          effectiveRain = true;
-        }
-
-        setLiveWeather({ ...data, isRaining: effectiveRain });
+        setLiveWeather(data);
       } catch {
         // Abaikan jika offline / gagal, tetap gunakan atmosfer jam WIB
       }

@@ -65,6 +65,38 @@ describe("KartuRT 4-Time WIB + Live Weather Atmosphere", () => {
         precipitationProbability: 20,
       }),
     ).toBe(false);
+
+    expect(
+      evaluateRainCondition({
+        precipitationMm: 1.8,
+        weatherCode: 61,
+        precipitationProbability: 25,
+      }),
+    ).toBe(true);
+
+    expect(
+      evaluateRainCondition({
+        precipitationMm: 0.2,
+        weatherCode: 63,
+        precipitationProbability: 15,
+      }),
+    ).toBe(true);
+
+    expect(
+      evaluateRainCondition({
+        precipitationMm: 0,
+        weatherCode: 81,
+        precipitationProbability: 50,
+      }),
+    ).toBe(true);
+
+    expect(
+      evaluateRainCondition({
+        precipitationMm: 0,
+        weatherCode: 95,
+        precipitationProbability: null,
+      }),
+    ).toBe(true);
   });
 
   it("describes WMO weather codes in Bahasa Indonesia", () => {

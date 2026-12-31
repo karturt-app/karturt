@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ExternalLink,
+  Info,
   LoaderCircle,
   MapPin,
   Maximize2,
@@ -37,6 +38,8 @@ interface PortalCctvViewProps {
   isOfficial?: boolean;
 }
 
+const CCTV_TRIAL_NOTICE_KEY = "portal-rt05:cctv-trial-notice:v2";
+
 function resolveAdminCctvUrl(rawUrl: string | null): string | null {
   if (!isSafeHttpUrl(rawUrl)) return null;
   try {
@@ -62,6 +65,7 @@ export function PortalCctvView({
   const [fullscreenCameraId, setFullscreenCameraId] = useState<string | null>(null);
   const [isNativeFullscreen, setIsNativeFullscreen] = useState<boolean>(false);
   const [liveStates, setLiveStates] = useState<Record<string, CctvConnectionState>>({});
+  const [showTrialModal, setShowTrialModal] = useState<boolean>(false);
   const nativeFsEnteredRef = useRef<boolean>(false);
   const prevCamerasRef = useRef<LiveCctvCamera[]>([]);
   const fullscreenCameraIdRef = useRef<string | null>(null);
@@ -170,6 +174,32 @@ export function PortalCctvView({
       active = false;
     };
   }, [fetchCameraFeed]);
+
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      try {
+        if (window.sessionStorage.getItem(CCTV_TRIAL_NOTICE_KEY) !== "1") {
+          setShowTrialModal(true);
+        }
+      } catch {
+        setShowTrialModal(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleCloseTrialModal = useCallback(() => {
+    setShowTrialModal(false);
+    try {
+      window.sessionStorage.setItem(CCTV_TRIAL_NOTICE_KEY, "1");
+    } catch {
+      // Ignore storage errors in private browsing mode.
+    }
+  }, []);
 
   const areas = useMemo(() => {
     const set = new Set<string>();
@@ -289,6 +319,17 @@ export function PortalCctvView({
   );
 
   useEffect(() => {
+    if (!showTrialModal || fullscreenCamera) return;
+    function onTrialKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        handleCloseTrialModal();
+      }
+    }
+    window.addEventListener("keydown", onTrialKeyDown);
+    return () => window.removeEventListener("keydown", onTrialKeyDown);
+  }, [fullscreenCamera, handleCloseTrialModal, showTrialModal]);
+
+  useEffect(() => {
     if (!fullscreenCamera) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -329,7 +370,10 @@ export function PortalCctvView({
             <Cctv size={14} aria-hidden="true" />
             <span>Pantauan Kamera RT.05</span>
           </p>
-          <h1 id="portal-cctv-title">{settings.cctvLabel || "CCTV RT.05"}</h1>
+          <div className="cctv-title-row">
+            <h1 id="portal-cctv-title">{settings.cctvLabel || "CCTV RT.05"}</h1>
+            <span className="portal-badge is-experimental">Percobaan</span>
+          </div>
           <p className="portal-module-subtitle">
             {settings.cctvNote ||
               "Tonton siaran kamera lingkungan langsung dari Portal RT.05. Ketuk Putar Live di kamera yang ingin dilihat."}
@@ -347,6 +391,15 @@ export function PortalCctvView({
         </div>
 
         <div className="portal-module-head-actions">
+          <button
+            type="button"
+            className="button button--secondary portal-action-btn"
+            onClick={() => setShowTrialModal(true)}
+          >
+            <Info size={15} aria-hidden="true" />
+            <span>Info Percobaan</span>
+          </button>
+
           <button
             type="button"
             className="button button--secondary portal-action-btn"
@@ -638,6 +691,65 @@ export function PortalCctvView({
                   }}
                   showSnapshotButton
                 />
+              </div>
+            </section>
+          </div>,
+          document.body,
+        )}
+
+      {/* Trial Info Popup */}
+      {showTrialModal &&
+        !fullscreenCamera &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            className="portal-login-modal-backdrop"
+            role="presentation"
+            onClick={(event) => {
+              if (event.target === event.currentTarget) handleCloseTrialModal();
+            }}
+          >
+            <section
+              className="portal-login-modal cctv-trial-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="cctv-trial-modal-title"
+            >
+              <header className="portal-login-modal-head">
+                <div>
+                  <span className="portal-badge is-experimental">Percobaan</span>
+                  <h2 id="cctv-trial-modal-title">Fitur CCTV Masih Percobaan</h2>
+                </div>
+                <button
+                  type="button"
+                  className="button button--secondary cctv-trial-close-btn"
+                  aria-label="Tutup informasi percobaan CCTV"
+                  onClick={handleCloseTrialModal}
+                >
+                  <X size={18} aria-hidden="true" />
+                </button>
+              </header>
+              <div className="portal-login-modal-body cctv-trial-modal-body">
+                <p>
+                  Pantauan CCTV RT.05 saat ini <strong>masih bersifat percobaan</strong>. Sistem
+                  dijalankan menggunakan <strong>koneksi tunnel gratis</strong> dan{" "}
+                  <strong>perangkat CCTV murah</strong> untuk uji coba warga.
+                </p>
+                <ul className="cctv-trial-modal-list">
+                  <li>Kemungkinan ada jeda (delay) sekitar 15–20 detik setelah menekan Putar Live sebelum gambar bisa tampil.</li>
+                  <li>Siaran sewaktu-waktu bisa melambat atau berhenti sementara.</li>
+                  <li>Alamat siaran dapat terputus saat listrik padam atau perangkat restart.</li>
+                  <li>Kualitas gambar dan keandalan belum sekelas sistem CCTV permanen.</li>
+                </ul>
+                <div className="cctv-trial-modal-foot">
+                  <button
+                    type="button"
+                    className="button button--primary cctv-trial-confirm-btn"
+                    onClick={handleCloseTrialModal}
+                  >
+                    Mengerti, lanjutkan
+                  </button>
+                </div>
               </div>
             </section>
           </div>,

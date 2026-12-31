@@ -30,6 +30,7 @@ import {
 import { getResidentProfile } from "@/lib/billing/resident-profile";
 import { getTreasurerPaymentRequestQueue } from "@/lib/billing/treasurer-payment-requests";
 import { jakartaBusinessDate } from "@/lib/officials/lifecycle";
+import { buildPortalRunningText } from "@/lib/portal/running-text";
 import { getAuthenticatedPortalSnapshot } from "@/lib/portal/service";
 import { ANNOUNCEMENT_CATEGORY_LABELS } from "@/lib/portal/types";
 import { getOfficialDashboardSummary } from "@/lib/reports/official-dashboard-summary";
@@ -102,13 +103,17 @@ export default async function PortalHubPage() {
   const cctvConfigured = Boolean(
     portal.settings.cctvUrl || portal.settings.cctvCameras.some((cam) => Boolean(cam.url)),
   );
+  const tickerText = buildPortalRunningText(
+    portal.settings.runningText,
+    portal.announcements,
+  );
 
   return (
     <main className="page-shell portal-with-bottom-nav">
       <PortalPageHeader principalRole={principal.role} />
 
       <PortalRunningText
-        text={portal.settings.runningText}
+        text={tickerText}
         enabled={portal.settings.runningTextEnabled}
       />
 
@@ -284,7 +289,9 @@ export default async function PortalHubPage() {
               <span className="portal-tile-icon">
                 <Cctv size={24} aria-hidden="true" />
               </span>
-              {!cctvConfigured && (
+              {cctvConfigured ? (
+                <span className="portal-tile-status is-experimental">Percobaan</span>
+              ) : (
                 <span className="portal-tile-status">Belum dipasang</span>
               )}
             </div>

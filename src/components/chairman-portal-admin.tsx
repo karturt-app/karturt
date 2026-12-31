@@ -878,8 +878,9 @@ export function ChairmanPortalAdmin({
             <div className="portal-admin-card">
               <h2>Teks Berjalan (Running Text)</h2>
               <p className="portal-admin-card-desc">
-                Teks berjalan tipis di bagian atas halaman depan dan menu utama
-                untuk pengumuman singkat. Kosongkan jika sedang tidak dipakai.
+                Pengumuman yang kamu terbitkan di tab Pengumuman otomatis tampil
+                di teks berjalan atas (hingga 3 kabar terbaru). Isi kolom ini
+                hanya jika ingin menambahkan pesan tambahan di depan pengumuman.
               </p>
 
               <div className="portal-form-grid">
@@ -888,7 +889,7 @@ export function ChairmanPortalAdmin({
                     className="field-label"
                     htmlFor="portal-running-text-input"
                   >
-                    Isi Teks Berjalan
+                    Pesan Tambahan (Opsional)
                   </label>
                   <input
                     id="portal-running-text-input"
@@ -897,7 +898,7 @@ export function ChairmanPortalAdmin({
                     maxLength={300}
                     value={runningText}
                     onChange={(event) => setRunningText(event.target.value)}
-                    placeholder="Contoh: Kerja bakti Minggu 27 Des jam 07.00 WIB · Harap warga hadir tepat waktu"
+                    placeholder="Kosongkan untuk menampilkan pengumuman terbaru saja"
                   />
                 </div>
 

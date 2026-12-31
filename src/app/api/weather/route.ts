@@ -12,7 +12,7 @@ import {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const WEATHER_CACHE_TTL_MS = 15 * 60 * 1000;
+const WEATHER_CACHE_TTL_MS = 10 * 60 * 1000;
 const WEATHER_FETCH_TIMEOUT_MS = 5_000;
 
 interface OpenMeteoCurrentResponse {
@@ -42,17 +42,17 @@ export async function GET() {
       { ...cachedWeather.payload, atmosphere: freshAtmosphere },
       {
         headers: {
-          "Cache-Control": "public, s-maxage=900, stale-while-revalidate=1800",
+          "Cache-Control": "public, s-maxage=600, stale-while-revalidate=1200",
         },
       },
     );
   }
 
   try {
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&current=temperature_2m,is_day,precipitation,rain,showers,weather_code,precipitation_probability,wind_speed_10m&models=ecmwf_ifs&timezone=Asia%2FJakarta`;
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&current=temperature_2m,is_day,precipitation,rain,showers,weather_code,precipitation_probability,wind_speed_10m&timezone=Asia%2FJakarta`;
     const res = await fetch(url, {
       headers: { Accept: "application/json" },
-      next: { revalidate: 900 },
+      next: { revalidate: 600 },
       signal: AbortSignal.timeout(WEATHER_FETCH_TIMEOUT_MS),
     });
 
@@ -65,7 +65,11 @@ export async function GET() {
     const weatherCode = typeof cur.weather_code === "number" ? cur.weather_code : 0;
     const windSpeedKmh = typeof cur.wind_speed_10m === "number" ? Math.round(cur.wind_speed_10m) : 0;
     const isDay = typeof cur.is_day === "number" ? cur.is_day === 1 : fallbackDay;
-    const precipitationMm = typeof cur.precipitation === "number" ? cur.precipitation : 0;
+    const precipitationMm = Math.max(
+      typeof cur.precipitation === "number" ? cur.precipitation : 0,
+      typeof cur.rain === "number" ? cur.rain : 0,
+      typeof cur.showers === "number" ? cur.showers : 0,
+    );
     const precipitationProbability =
       typeof cur.precipitation_probability === "number" ? cur.precipitation_probability : null;
 
@@ -99,7 +103,7 @@ export async function GET() {
 
     return NextResponse.json(payload, {
       headers: {
-        "Cache-Control": "public, s-maxage=900, stale-while-revalidate=1800",
+        "Cache-Control": "public, s-maxage=600, stale-while-revalidate=1200",
       },
     });
   } catch {

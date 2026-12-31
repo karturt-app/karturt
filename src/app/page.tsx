@@ -25,6 +25,7 @@ import {
   DEFAULT_PUBLIC_SETTINGS,
   loadDefaultPublicHomeData,
 } from "@/lib/portal/public-load";
+import { buildPortalRunningText } from "@/lib/portal/running-text";
 import {
   normalizeTelHref,
   normalizeWhatsAppHref,
@@ -64,6 +65,10 @@ export default async function Home() {
 
   const homeData = await loadDefaultPublicHomeData();
   const heroSettings = homeData.settings.ok ? homeData.settings.data : DEFAULT_PUBLIC_SETTINGS;
+  const tickerText = buildPortalRunningText(
+    heroSettings.runningText,
+    homeData.announcements.ok ? homeData.announcements.data : [],
+  );
   const featuredShops = homeData.umkm.ok ? homeData.umkm.data.slice(0, 3) : [];
   const showConsolidatedError = homeData.allSectionsFailed;
 
@@ -76,7 +81,7 @@ export default async function Home() {
         </div>
       </header>
 
-      <PortalRunningText text={heroSettings.runningText} enabled={heroSettings.runningTextEnabled} />
+      <PortalRunningText text={tickerText} enabled={heroSettings.runningTextEnabled} />
 
       {sessionEntry.kind === "unavailable" && <SessionCheckNotice retryHref="/" />}
 
