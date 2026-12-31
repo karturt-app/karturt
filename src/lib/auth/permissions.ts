@@ -20,6 +20,7 @@ export type Permission =
   | "payment:record_cash"
   | "payment:reverse"
   | "waiver:manage"
+  | "portal:manage"
   | "audit:read"
   | "system:recover"
   | "system:health:read"
@@ -48,6 +49,7 @@ const permissions: Record<AppRole, ReadonlySet<Permission>> = {
     "resident:reset_credential",
     "official:manage",
     "waiver:manage",
+    "portal:manage",
     "audit:read",
   ]),
   system_admin: new Set(["system:recover", "system:health:read", "system:manage", "audit:read"]),
@@ -68,6 +70,7 @@ const rtScopedPermissions = new Set<Permission>([
   "payment:record_cash",
   "payment:reverse",
   "waiver:manage",
+  "portal:manage",
 ]);
 
 export function canPerform(

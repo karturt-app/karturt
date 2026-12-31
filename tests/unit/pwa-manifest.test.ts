@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
+import vm from "node:vm";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -8,7 +9,7 @@ import { InstallApp } from "@/components/install-app";
 
 describe("online-only installable PWA", () => {
   it("has a stable public launch URL without account information and standard standalone metadata", () => {
-    expect(manifest()).toMatchObject({ id: "/", start_url: "/", scope: "/", name: "KartuRT", short_name: "KartuRT",
+    expect(manifest()).toMatchObject({ id: "/", start_url: "/", scope: "/", name: "Portal RT.05", short_name: "RT.05",
       lang: "id-ID", display: "standalone", prefer_related_applications: false });
     expect(manifest().icons?.map((icon) => icon.sizes)).toContain("192x192");
     expect(manifest().icons?.map((icon) => icon.sizes)).toContain("512x512");
@@ -41,13 +42,71 @@ describe("online-only installable PWA", () => {
     expect(html).not.toContain(">Pasang KartuRT</button>");
   });
 
-  it("does not introduce a service worker or an offline cache for private financial pages", () => {
+  it("limits the service worker strictly to opt-in Web Push without fetch interception or offline caching", () => {
     function files(folder: string): string[] {
       return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => entry.isDirectory()
         ? files(join(folder, entry.name)) : /\.[tj]sx?$/.test(entry.name) ? [join(folder, entry.name)] : []);
     }
+    const pushBellRelPath = "src/components/portal-push-bell.tsx";
     for (const path of files(join(process.cwd(), "src"))) {
-      expect(readFileSync(path, "utf8"), path).not.toMatch(/serviceWorker\s*\.\s*register\s*\(|caches\s*\.\s*open\s*\(|from\s*["']workbox/);
+      const content = readFileSync(path, "utf8");
+      const rel = relative(process.cwd(), path).replaceAll("\\", "/");
+      expect(content, rel).not.toMatch(/caches\s*\.\s*open\s*\(|from\s*["']workbox/);
+      if (rel === pushBellRelPath) {
+        const permIdx = content.indexOf("Notification.requestPermission()");
+        const regIdx = content.indexOf('navigator.serviceWorker.register("/sw.js"');
+        expect(permIdx, rel).toBeGreaterThan(-1);
+        expect(regIdx, rel).toBeGreaterThan(permIdx);
+        expect(content, rel).toMatch(/navigator\.serviceWorker\.register\(\s*["']\/sw\.js["']\s*,\s*\{\s*scope:\s*["']\/["']/);
+        const allRegs = content.match(/serviceWorker\s*\.\s*register\s*\(/g) ?? [];
+        expect(allRegs, rel).toHaveLength(1);
+      } else {
+        expect(content, rel).not.toMatch(/serviceWorker\s*\.\s*register\s*\(/);
+      }
     }
+
+    const swCode = readFileSync(join(process.cwd(), "public/sw.js"), "utf8");
+    const listeners = new Map<string, Array<(...args: unknown[]) => unknown>>();
+    let cachesTouched = false;
+    const mockCaches = new Proxy({}, {
+      get() {
+        cachesTouched = true;
+        throw new Error("Push-only service worker must not access CacheStorage.");
+      },
+    });
+    const mockSelf = {
+      location: { origin: "https://portal.example.test" },
+      skipWaiting() {},
+      clients: {
+        claim: async () => {},
+        matchAll: async () => [],
+        openWindow: async () => undefined,
+      },
+      registration: {
+        showNotification: async () => {},
+      },
+      addEventListener(type: string, handler: (...args: unknown[]) => unknown) {
+        const list = listeners.get(type) ?? [];
+        list.push(handler);
+        listeners.set(type, list);
+      },
+    };
+    const sandbox = {
+      self: mockSelf,
+      caches: mockCaches,
+      URL,
+      console,
+    };
+    vm.runInNewContext(swCode, sandbox, { filename: "public/sw.js" });
+
+    expect(Array.from(listeners.keys()).sort()).toEqual([
+      "activate",
+      "install",
+      "notificationclick",
+      "push",
+    ]);
+    expect(listeners.has("fetch")).toBe(false);
+    expect(cachesTouched).toBe(false);
+    expect(swCode).not.toMatch(/\bcaches\b|workbox|fetch\s*\(/);
   });
 });

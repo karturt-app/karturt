@@ -33,6 +33,14 @@ export const auditActions = {
   "system_admin.two_factor.emergency_recovery": "Verifikasi dua langkah dipulihkan",
   "system_admin.two_factor.owner_recovery": "Verifikasi dua langkah dipulihkan oleh pemilik",
   "preview.synthetic_credential.rekeyed": "Akses akun uji diperbarui",
+  "portal.settings_updated": "Pengaturan Portal RT diperbarui",
+  "portal.announcement_saved": "Pengumuman warga disimpan",
+  "portal.announcement_deleted": "Pengumuman warga dihapus",
+  "portal.contact_saved": "Kontak penting RT disimpan",
+  "portal.contact_deleted": "Kontak penting RT dihapus",
+  "portal.link_saved": "Tautan aplikasi portal disimpan",
+  "portal.link_deleted": "Tautan aplikasi portal dihapus",
+  "umkm.shop_moderated": "Status tayang lapak UMKM diperbarui",
 } as const;
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {

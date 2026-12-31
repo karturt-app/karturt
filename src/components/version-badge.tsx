@@ -57,7 +57,7 @@ export function VersionBadge() {
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={`Versi aplikasi v${APP_VERSION}, direvisi ${APP_RELEASE_DATE_LABEL}. Buka catatan pembaruan.`}
-        title={`Versi v${APP_VERSION} (${APP_RELEASE_DATE_LABEL}) — Klik untuk melihat catatan pembaruan`}
+        title={`Versi v${APP_VERSION} (${APP_RELEASE_DATE_LABEL}) · Klik untuk melihat catatan pembaruan`}
       >
         <History size={12} aria-hidden="true" />
         <span>v{APP_VERSION}</span>
@@ -81,7 +81,7 @@ export function VersionBadge() {
                 <header className="version-modal-header">
                   <div>
                     <p className="eyebrow">RIWAYAT VERSI</p>
-                    <h2 id="version-modal-title">Catatan pembaruan KartuRT</h2>
+                    <h2 id="version-modal-title">Catatan pembaruan Portal RT.05</h2>
                     <p className="version-modal-meta">
                       Versi aktif <strong>v{APP_VERSION}</strong> · Revisi{" "}
                       <time dateTime={APP_RELEASE_DATE}>{APP_RELEASE_DATE_LABEL}</time>

@@ -10,6 +10,7 @@ import {
   feeRates,
   monthlyDues,
   officialAssignments,
+  portalSettings,
   rtUnits,
 } from "@/db/schema";
 import { bootstrapR2SyntheticFixture, type R2StagingFixtureCredentials } from "@/lib/rt/r2-staging-fixture";
@@ -107,6 +108,17 @@ describe("canonical R2 synthetic staging fixture", () => {
     expect(await conflictDatabase.db.select({ id: rtUnits.id }).from(rtUnits)).toHaveLength(1);
     expect(await conflictDatabase.db.select({ id: appAccounts.id }).from(appAccounts)).toHaveLength(0);
     await conflictDatabase.close();
+  });
+
+  it("refuses an idempotent retry when an unexpected portal row exists in the canonical fixture", async () => {
+    await bootstrapR2SyntheticFixture(database, credentials, "2026-10-25");
+    const [unit] = await testDatabase.db.select({ id: rtUnits.id }).from(rtUnits).limit(1);
+    await testDatabase.db.insert(portalSettings).values({
+      rtUnitId: unit!.id,
+    });
+
+    await expect(bootstrapR2SyntheticFixture(database, credentials, "2026-10-25"))
+      .rejects.toThrow("Canonical staging row counts");
   });
 
   it("refuses to seed an otherwise empty database containing unrelated auth state", async () => {

@@ -3,9 +3,9 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "KartuRT",
-    short_name: "KartuRT",
-    description: "Administrasi iuran warga dan pengurus RT.",
+    name: "Portal RT.05",
+    short_name: "RT.05",
+    description: "Portal warga RT.05: kartu iuran, CCTV, pengumuman, kontak penting, dan layanan lingkungan.",
     lang: "id-ID",
     start_url: "/",
     scope: "/",

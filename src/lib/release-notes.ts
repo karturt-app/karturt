@@ -13,11 +13,43 @@ export interface ReleaseNoteEntry {
   items: readonly ReleaseChangeItem[];
 }
 
-export const APP_VERSION = "1.2.1";
+export const APP_VERSION = "2.0.0";
 export const APP_RELEASE_DATE = "2026-12-23";
 export const APP_RELEASE_DATE_LABEL = "23 Desember 2026";
 
 export const RELEASE_NOTES: readonly ReleaseNoteEntry[] = [
+  {
+    version: "2.0.0",
+    date: "2026-12-23",
+    dateLabel: "23 Desember 2026",
+    title: "Portal RT.05: Iuran, CCTV, dan Info Warga dalam Satu Tempat",
+    items: [
+      {
+        tag: "Baru",
+        text: "Aplikasi kini menjadi Portal RT.05. Warga tidak perlu ganti link atau pasang aplikasi baru karena halaman depan dan ikon HP otomatis ikut berubah.",
+      },
+      {
+        tag: "Baru",
+        text: "Menu utama baru setelah masuk berisi Kartu Iuran RT, CCTV lingkungan, Pengumuman, Kontak Penting, dan Tautan Lain, lengkap dengan bilah menu bawah di HP.",
+      },
+      {
+        tag: "Baru",
+        text: "Halaman CCTV menyatu langsung (live stream HLS native) dengan cek status tunnel otomatis, layar penuh 100%, simpan foto tangkapan layar, Laporan Warga otomatis sesuai akun login, dan tombol Admin CCTV khusus pengurus.",
+      },
+      {
+        tag: "Baru",
+        text: "Notifikasi Push HP (PWA) untuk Android dan iPhone: info pengumuman RT, status verifikasi/penolakan transfer iuran, dan laporan warga baru langsung muncul di layar HP walau aplikasi ditutup.",
+      },
+      {
+        tag: "Baru",
+        text: "Folder Dokumen & Laporan RT (Idul Adha, Agustusan, dan arsip kegiatan lain) dengan jumlah file otomatis, serta halaman UMKM & Lapak Warga untuk jualan tetangga via WhatsApp.",
+      },
+      {
+        tag: "Baru",
+        text: "Ketua RT kini punya menu Kelola Portal untuk menulis pengumuman, menyalakan teks berjalan (running text), memperbarui link CCTV, mengatur kontak penting, dan memoderasi lapak UMKM langsung dari HP.",
+      },
+    ],
+  },
   {
     version: "1.2.1",
     date: "2026-12-23",

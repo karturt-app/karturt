@@ -425,6 +425,27 @@ function normalizeContext(action: string, context: AuditContext | undefined): Au
     return { credentialRole: credentialRole as string, executionMethod, revokedSessionCount };
   }
 
+  if (
+    action === "portal.settings_updated" ||
+    action === "portal.announcement_saved" ||
+    action === "portal.announcement_deleted" ||
+    action === "portal.contact_saved" ||
+    action === "portal.contact_deleted" ||
+    action === "portal.link_saved" ||
+    action === "portal.link_deleted" ||
+    action === "umkm.shop_moderated"
+  ) {
+    if (keys.length === 0) return {};
+    if (keys.join(",") === "section") {
+      const section = value.section;
+      if (!new Set(["settings", "announcement", "contact", "link", "umkm"]).has(String(section))) {
+        throw new Error("Portal audit section must be canonical.");
+      }
+      return { section: section as string };
+    }
+    throw new Error("Audit context fields do not match the action contract.");
+  }
+
   if (keys.length > 0) {
     throw new Error("Audit context fields must be explicitly allowlisted for the action.");
   }

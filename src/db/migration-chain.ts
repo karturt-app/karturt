@@ -18,7 +18,38 @@ export const officialMigrationTags = [
   "0016_phase_14_household_join_month_tariff",
   "0017_phase_14_household_fee_rate_source_scope",
   "0018_0018_household_tariff_recording_correction",
+  "0019_portal_rt05_hub",
 ] as const;
 
 export const officialMigrationCount = officialMigrationTags.length;
 export const officialMigrationHeadTag = officialMigrationTags.at(-1)!;
+export const officialMigrationSqlNames: readonly string[] = officialMigrationTags.map((tag) => `${tag}.sql`);
+
+export function assertOfficialMigrationSqlNames(actualSqlFileNames: readonly string[]): void {
+  const actual = [...actualSqlFileNames];
+  const expected = [...officialMigrationSqlNames];
+  if (actual.length !== expected.length || actual.some((name, index) => name !== expected[index])) {
+    throw new Error(
+      `Migration SQL inventory mismatch: expected ${expected.length} official migrations (0000 through ${officialMigrationHeadTag}), received ${actual.length}.`,
+    );
+  }
+}
+
+export function assertOfficialMigrationJournalEntries(
+  entries: ReadonlyArray<{ idx: number; tag: string }>,
+): void {
+  if (entries.length !== officialMigrationCount) {
+    throw new Error(
+      `Migration journal mismatch: expected ${officialMigrationCount} entries (0000 through ${officialMigrationHeadTag}), received ${entries.length}.`,
+    );
+  }
+  for (let index = 0; index < officialMigrationTags.length; index += 1) {
+    const entry = entries[index]!;
+    const expectedTag = officialMigrationTags[index]!;
+    if (entry.idx !== index || entry.tag !== expectedTag) {
+      throw new Error(
+        `Migration journal entry ${index} mismatch: expected idx=${index} tag=${expectedTag}, received idx=${entry.idx} tag=${entry.tag}.`,
+      );
+    }
+  }
+}

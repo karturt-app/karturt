@@ -37,14 +37,25 @@ export const MODE_ORDER: readonly WeatherMode[] = [
   "rain",
 ] as const;
 
-const RAIN_MIN_MM = 0.5;
-const RAIN_MIN_PROBABILITY = 50;
-const RAIN_HEAVY_MM = 2;
+const RAIN_MIN_MM = 0.3;
+const RAIN_MIN_PROBABILITY = 40;
+const RAIN_HEAVY_MM = 1.5;
 
 export function isRainyWeatherCode(code: number): boolean {
   return (
     (code >= 51 && code <= 67) ||
     (code >= 80 && code <= 82) ||
+    (code >= 95 && code <= 99)
+  );
+}
+
+export function isHeavyOrStormWeatherCode(code: number): boolean {
+  return (
+    code === 63 ||
+    code === 65 ||
+    code === 67 ||
+    code === 81 ||
+    code === 82 ||
     (code >= 95 && code <= 99)
   );
 }
@@ -55,6 +66,13 @@ export function evaluateRainCondition(params: {
   precipitationProbability: number | null;
 }): boolean {
   const { precipitationMm, weatherCode, precipitationProbability } = params;
+  if (isHeavyOrStormWeatherCode(weatherCode)) {
+    return (
+      precipitationMm >= 0.2 ||
+      precipitationProbability === null ||
+      precipitationProbability >= RAIN_MIN_PROBABILITY
+    );
+  }
   const probabilityOk =
     precipitationProbability === null ||
     precipitationProbability >= RAIN_MIN_PROBABILITY ||

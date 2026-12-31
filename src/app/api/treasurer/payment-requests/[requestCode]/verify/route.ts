@@ -1,6 +1,8 @@
 import { z } from "zod";
+import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db/client";
+import { paymentRequests } from "@/db/schema";
 import { getCurrentPrincipal, MfaEnrollmentRequiredError, UnauthenticatedError } from "@/lib/auth/principal";
 import { getPublicAppUrl } from "@/lib/env";
 import {
@@ -10,6 +12,7 @@ import {
   TreasurerPaymentRequestNotFoundError,
   verifyTreasurerPaymentRequest,
 } from "@/lib/billing/treasurer-payment-verification";
+import { notifyHouseholdPush } from "@/lib/push/service";
 
 export const runtime = "nodejs";
 
@@ -57,7 +60,34 @@ export async function POST(
       return response({ message: "Isi permintaan konfirmasi tidak sesuai." }, 400);
     }
 
-    const result = await verifyTreasurerPaymentRequest(getDb(), principal, parsedCode.data);
+    const database = getDb();
+    const result = await verifyTreasurerPaymentRequest(database, principal, parsedCode.data);
+
+    if (principal.rtUnitId) {
+      try {
+        const [reqRow] = await database
+          .select({ householdId: paymentRequests.householdId })
+          .from(paymentRequests)
+          .where(
+            and(
+              eq(paymentRequests.rtUnitId, principal.rtUnitId),
+              eq(paymentRequests.requestCode, result.requestCode),
+            ),
+          )
+          .limit(1);
+        if (reqRow?.householdId) {
+          await notifyHouseholdPush(database, principal.rtUnitId, reqRow.householdId, {
+            title: "Iuran RT.05 Dikonfirmasi Lunas",
+            body: `Pembayaran kamu (${result.requestCode}) sudah diverifikasi oleh Bendahara RT.05.`,
+            url: "/app/iuran",
+            tag: `payment-verified-${result.requestCode}`,
+          });
+        }
+      } catch {
+        // Payment is already verified; push failure must never break response.
+      }
+    }
+
     return response({
       requestCode: result.requestCode,
       status: result.status,

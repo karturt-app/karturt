@@ -15,3 +15,9 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## CCTV RT.05 & STB Operational Context
+
+Before troubleshooting, modifying, or answering questions about live CCTV streams, STB `pos-cctv-01` (`192.168.77.106`), MediaMTX, Cloudflare Tunnel (`quicktunnel` / Named Tunnel), test camera `.107`, `/app/cctv`, `/api/cctv/*`, or the 6–8 camera NVR production roadmap, read `docs/cctv-ops-handover.md` first.
+
+Note: `CLAUDE.md` imports `@AGENTS.md`, so this pointer applies to all agents working in this repository. Keep credentials out of docs and code.
